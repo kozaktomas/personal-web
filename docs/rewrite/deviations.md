@@ -204,3 +204,25 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
   - The error page (`templates/error.html`) does not load the bundle: it has no navigation and no widgets.
   - `make run` and `make build` depend on `make frontend`, so a local run always serves a current bundle.
 - **Why:** version constraints of the lint toolchain, and small robustness/accessibility details §10 leaves open.
+
+## 2026-12-12 — §7/§10 contact form client details (task Rewrite 15)
+
+- **What:**
+  - The client lives in `frontend/src/contact/` (`validate.ts`, `api.ts`, `render.ts`, `index.ts`), not in a single
+    `contact.ts` as §10 lists it; `main.ts` initialises it when `#contact_form_main` exists.
+  - Client trimming and the e-mail whitespace check use Rust's Unicode White_Space set (spelled out), not
+    JavaScript's `trim()`/`\s`, which differ in U+FEFF and U+0085, so client and server agree on every input.
+  - A `200` without the expected body, a `422`/`502` whose body fails the runtime shape check (e.g. a proxy's error
+    page) and any `5xx` other than a well-formed `502` show "Could not send message to Tomas. Please try to contact
+    him via email." (the network-error text); other `4xx` show their `message`, falling back to the same text.
+  - Error area and success block are mutually exclusive: errors hide an earlier success message, success empties
+    and hides `#contact_form_messages`. The new token is written as value and default value of the hidden input, so
+    `form.reset()` after success keeps it.
+  - After a success the response carries no new challenge, so the integral still on the page is spent; a second
+    message in the same page view gets "Your challenge has expired. Please solve the new one." together with a fresh
+    challenge. Accepted: the PHP site reloaded the page, but a second message right after the first is rare.
+  - "No HTML string sinks" covers the tests too: fixtures are parsed with `DOMParser` (`src/test-support/dom.ts`);
+    ESLint `no-restricted-properties` plus `src/no-html-sinks.test.ts` (raw sources via Vite's `import.meta.glob`)
+    enforce it. The MathML test compares the rebuilt integral with `templates/partials/integral.html` itself.
+- **Why:** details §7/§10 leave open; matching the server's character classes avoids a request the server would
+  reject for a reason the client did not show.

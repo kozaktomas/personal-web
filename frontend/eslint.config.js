@@ -15,6 +15,16 @@ export default defineConfig(
         tsconfigRootDir: import.meta.dirname,
       },
     },
+    rules: {
+      // design §10: no HTML string sinks; build DOM nodes and use textContent instead.
+      'no-restricted-properties': [
+        'error',
+        ...['innerHTML', 'outerHTML', 'insertAdjacentHTML'].map((property) => ({
+          property,
+          message: 'Build DOM nodes (createElement/createElementNS, textContent) instead of parsing HTML strings.',
+        })),
+      ],
+    },
   },
   {
     // Node scripts (build.mjs, this file): plain JS, no type information.

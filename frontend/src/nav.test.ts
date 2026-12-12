@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { clearBody, setBody } from './test-support/dom';
 import { init } from './nav';
 
 // Markup as rendered by templates/partials/nav.html.
@@ -25,12 +26,12 @@ describe('nav', () => {
   let cleanup: () => void = () => undefined;
 
   beforeEach(() => {
-    document.body.innerHTML = MARKUP;
+    setBody(MARKUP);
   });
 
   afterEach(() => {
     cleanup();
-    document.body.innerHTML = '';
+    clearBody();
   });
 
   it('opens and closes the menu', () => {

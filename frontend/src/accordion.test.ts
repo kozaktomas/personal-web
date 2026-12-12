@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { clearBody, setBody } from './test-support/dom';
 import { init } from './accordion';
 
 // Two skill rows as rendered by templates/partials/skill_bar.html, plus a link without a panel.
@@ -46,12 +47,12 @@ describe('accordion', () => {
   let cleanup: () => void = () => undefined;
 
   beforeEach(() => {
-    document.body.innerHTML = MARKUP;
+    setBody(MARKUP);
   });
 
   afterEach(() => {
     cleanup();
-    document.body.innerHTML = '';
+    clearBody();
   });
 
   it('sets aria-expanded up front', () => {
@@ -103,7 +104,7 @@ describe('accordion', () => {
   });
 
   it('does not throw for a href that is not a valid selector', () => {
-    document.body.innerHTML = '<a data-toggle="collapse" href="#1 [x">Odd</a><a data-toggle="collapse" href="#">Empty</a>';
+    setBody('<a data-toggle="collapse" href="#1 [x">Odd</a><a data-toggle="collapse" href="#">Empty</a>');
     cleanup = init(document);
     for (const element of document.querySelectorAll('a')) {
       expect(() => click(element)).not.toThrow();

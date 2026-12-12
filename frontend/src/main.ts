@@ -3,12 +3,16 @@
  * server-rendered pages once the DOM is parsed.
  */
 import { init as initAccordion } from './accordion';
+import { FORM_SELECTOR, init as initContact } from './contact';
 import { init as initNav } from './nav';
 
 /** Initialises every widget on the page. */
 function start(): void {
   initNav(document);
   initAccordion(document);
+  if (document.querySelector(FORM_SELECTOR) !== null) {
+    initContact(document);
+  }
 }
 
 // The bundle is a module script, which runs deferred: normally the document is already parsed ("interactive")

@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { clearBody, setBody } from './test-support/dom';
 import { resolveTarget, syncTrigger, toggle } from './collapse';
 
 describe('collapse', () => {
   afterEach(() => {
-    document.body.innerHTML = '';
+    clearBody();
   });
 
   it('resolves only #id references to existing elements', () => {
-    document.body.innerHTML = '<a id="trigger"></a><div id="panel"></div><div id="1 [x"></div>';
+    setBody('<a id="trigger"></a><div id="panel"></div><div id="1 [x"></div>');
     const trigger = document.getElementById('trigger');
     if (trigger === null) throw new Error('no trigger');
     expect(resolveTarget(trigger, '#panel')?.id).toBe('panel');
