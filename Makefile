@@ -1,7 +1,7 @@
 # Rust app (kozak-in). Works without ~/.cargo/bin on PATH (Botka verification runs from a service environment).
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
 
-.PHONY: check fmt fmt-check lint test run build \
+.PHONY: check fmt fmt-check lint test run build e2e visual visual-baseline \
 	php-up php-prerelease php-test php-e2e php-e2e-local-open php-e2e-local-run php-cmd php-stop php-cache \
 	php-clean php-upload-static
 
@@ -25,6 +25,18 @@ run:
 
 build:
 	$(CARGO) build --release --locked
+
+# Playwright in the pinned Docker image (e2e/run.sh); not part of `check` because it is slow.
+# BASE_URL defaults to http://localhost:8080.
+e2e:
+	./e2e/run.sh
+
+visual:
+	./e2e/run.sh tests/visual.spec.ts
+
+## visual-baseline: (re)capture the screenshots from the PHP production site
+visual-baseline:
+	BASE_URL=https://kozak.in ./e2e/run.sh tests/visual.spec.ts --update-snapshots
 
 # Legacy PHP app (removed by the "Remove PHP" rewrite task).
 php-up:
