@@ -65,6 +65,6 @@ async fn healthz_supports_head() {
 async fn unknown_path_returns_404() {
     let (status, content_type, body) = send(Method::GET, "/nope").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(content_type.as_deref(), Some("text/plain; charset=utf-8"));
-    assert_eq!(body, "Not found");
+    assert_eq!(content_type.as_deref(), Some("text/html; charset=utf-8"));
+    assert!(body.contains("<h1>404</h1>"), "{body}");
 }

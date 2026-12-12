@@ -212,7 +212,8 @@ async fn unsafe_and_unknown_paths_are_404() {
     ] {
         let (response, body) = get(uri).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
-        assert_eq!(body.as_ref(), b"Not found", "{uri}");
+        let body = String::from_utf8(body.to_vec()).unwrap();
+        assert!(body.contains("<h1>404</h1>"), "{uri}: {body}");
     }
 }
 

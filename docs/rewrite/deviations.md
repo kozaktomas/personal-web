@@ -61,3 +61,20 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
 - **Why:** the templates insert the strings as they are, so the rendered HTML matches the reference HTML
   byte-for-byte (`tests/content.rs` checks every entry against `docs/rewrite/reference/`), and the files stay
   readable and easy to edit.
+
+## 2026-12-12 — §2 template support in `src/templates/` (task Rewrite 06)
+
+- **What:** a module `src/templates/` (not listed in §2) holds the shared template code: the `Layout` context of
+  `base.html`, the `Page` enum and nav items, the `asset` Askama filter (`{{ "css/main.css"|asset }}`) and
+  `render()`. `src/templates/minify.rs` is a 1:1 port of Latte's `WhitespaceMinifier` (the `{block|strip}` filter
+  of the PHP layout); `render()` applies it to the `<body>` of every page, the head stays as written.
+- **Why:** the templates stay indented and readable while the rendered body matches production byte for byte
+  (whitespace between inline elements changes rendering; `tests/pages.rs` compares the home and my-setup bodies
+  with `docs/rewrite/reference/`). Page and error template structs need one shared place for the filter.
+
+## 2026-12-12 — §6 bare `/api` answers the JSON 404 too (task Rewrite 06)
+
+- **What:** the JSON `{"status":"error","message":"Not found"}` 404 is returned for `/api` itself and every path
+  under `/api/`; `/apiary` and similar paths get the HTML page.
+- **Why:** `/api` is the API namespace root, an HTML page there would be inconsistent; the prefix is matched per
+  path segment so unrelated paths are not affected.

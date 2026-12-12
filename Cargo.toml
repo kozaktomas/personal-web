@@ -16,6 +16,7 @@ name = "kozak-in"
 path = "src/main.rs"
 
 [dependencies]
+askama = "0.16.1"
 axum = "0.8"
 jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
 mime_guess = "2"
@@ -32,6 +33,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 [dev-dependencies]
 http-body-util = "0.1"
+scraper = "0.29.0"
 tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }
 tower = { version = "0.5", features = ["util"] }
 

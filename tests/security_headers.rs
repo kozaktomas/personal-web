@@ -158,9 +158,11 @@ async fn panic_returns_500_with_security_headers() {
     assert!(response.headers().contains_key("x-request-id"));
     assert_eq!(
         response.headers()[header::CONTENT_TYPE],
-        "text/plain; charset=utf-8"
+        "text/html; charset=utf-8"
     );
-    assert_eq!(body_string(response).await, "Internal Server Error");
+    let body = body_string(response).await;
+    assert!(body.contains("<h1>500</h1>"), "{body}");
+    assert!(!body.contains("test panic"));
 }
 
 #[tokio::test]

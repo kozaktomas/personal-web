@@ -1,0 +1,16 @@
+<nav class="no-print">
+    <button type="button" class="navbar-toggle collapsed" data-toggle="collapse"
+            data-target="#nav-tabis" aria-expanded="false"><span class="tittle">MENU</span>
+        <span class="fa fa-navicon icon-nav"></span></button>
+    <div class="collapse navbar-collapse" id="nav-tabis">
+        <ul class="isop-filter main-nav">
+        {% for item in layout.nav() %}
+            <li{% if item.page == layout.current %} class="active"{% endif %}>
+                <a href="{{ item.href }}"><i class="{{ item.icon }}"></i>
+                    {{ item.label }}
+                </a>
+            </li>
+        {% endfor %}
+        </ul>
+    </div>
+</nav>
