@@ -1,8 +1,14 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+
+import { expect, test } from './fixtures.js';
 
 // Visual regression against baselines captured from the PHP production site
-// (design.md §11.5). Baselines: `make visual-baseline`; compare: `make visual`. Tagged @visual: `make e2e` skips
-// these with --grep-invert @visual until the visual task enables them.
+// (design.md §11.5). Baselines: `make visual-baseline`; compare: `make visual`. Tagged @visual: `make e2e` runs the
+// functional suite only (--grep-invert @visual), `make visual` only these.
+//
+// The shared fixture answers the third-party requests locally (YouTube, hotlinked GIFs; both masked) and fails the
+// test on any other external request, console error or CSP violation, so the comparison never depends on the
+// internet. Never update the baselines from the Rust app: they are the proof that the look did not change.
 
 const PAGES = [
   { path: '/', name: 'home' },
@@ -10,8 +16,8 @@ const PAGES = [
   { path: '/contact', name: 'contact' },
   { path: '/my-setup', name: 'my-setup' },
   { path: '/talks', name: 'talks' },
-  { path: '/this-page-does-not-exist', name: 'not-found' },
-] as const;
+  { path: '/this-page-does-not-exist', name: 'not-found', status: 404 },
+] as const satisfies readonly { path: string; name: string; status?: number }[];
 
 /**
  * Regions whose content changes over time or comes from third parties. The selectors
@@ -41,20 +47,29 @@ function dynamicRegions(page: Page): Locator[] {
   ];
 }
 
-for (const { path, name } of PAGES) {
-  test(`${name} looks like the baseline`, { tag: '@visual' }, async ({ page }) => {
-    await page.goto(path, { waitUntil: 'networkidle' });
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-    });
+for (const entry of PAGES) {
+  const { path, name } = entry;
+  const status = 'status' in entry ? entry.status : 200;
 
-    // The "Tomas is live on Twitch!" banner shifts the whole layout and cannot be
-    // masked; a baseline taken during a stream would be wrong.
-    await expect(page.locator('#live')).toHaveCount(0);
+  test.describe(name, () => {
+    // The 404 page is supposed to answer 404; the fixture must not count that as a failed request.
+    if (status !== 200) test.use({ expectedErrorPaths: [path] });
 
-    await expect(page).toHaveScreenshot(`${name}.png`, {
-      fullPage: true,
-      mask: dynamicRegions(page),
+    test('looks like the baseline', { tag: '@visual' }, async ({ page }) => {
+      const response = await page.goto(path, { waitUntil: 'networkidle' });
+      expect(response?.status()).toBe(status);
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+      });
+
+      // The "Tomas is live on Twitch!" banner shifts the whole layout and cannot be
+      // masked; a baseline taken during a stream would be wrong.
+      await expect(page.locator('#live')).toHaveCount(0);
+
+      await expect(page).toHaveScreenshot(`${name}.png`, {
+        fullPage: true,
+        mask: dynamicRegions(page),
+      });
     });
   });
 }

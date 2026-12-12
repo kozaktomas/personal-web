@@ -43,6 +43,11 @@ export type ExpectedConsoleError = RegExp;
 interface Options {
   /** Console errors that do not fail the test (default: none). */
   expectedConsoleErrors: ExpectedConsoleError[];
+  /**
+   * Paths on the app origin whose HTTP error status is the point of the test, e.g. the 404 page (default: none).
+   * Their ≥ 400 response and Chromium's matching "Failed to load resource" console error do not fail the test.
+   */
+  expectedErrorPaths: string[];
 }
 
 interface Fixtures {
@@ -74,11 +79,23 @@ function describe(request: Request): string {
 }
 
 /** Records every problem of `page` into `problems`. */
-function watch(page: Page, appOrigin: string, expectedConsoleErrors: RegExp[], problems: string[]): void {
+function watch(
+  page: Page,
+  appOrigin: string,
+  expectedConsoleErrors: RegExp[],
+  expectedErrorPaths: string[],
+  problems: string[],
+): void {
+  const isExpectedError = (raw: string): boolean => {
+    const url = new URL(raw);
+    return url.origin === appOrigin && expectedErrorPaths.includes(url.pathname);
+  };
   page.on('console', (message) => {
     if (message.type() !== 'error') return;
     const text = message.text();
     if (expectedConsoleErrors.some((pattern) => pattern.test(text))) return;
+    const source = message.location().url;
+    if (text.startsWith('Failed to load resource:') && source !== '' && isExpectedError(source)) return;
     problems.push(`console error: ${text} (${message.location().url})`);
   });
   page.on('pageerror', (error) => {
@@ -91,7 +108,7 @@ function watch(page: Page, appOrigin: string, expectedConsoleErrors: RegExp[], p
   page.on('response', (response) => {
     const url = new URL(response.url());
     // The contact API answers 4xx by design (validation, captcha); the contact tests assert those themselves.
-    if (url.origin !== appOrigin || url.pathname.startsWith('/api/')) return;
+    if (url.origin !== appOrigin || url.pathname.startsWith('/api/') || isExpectedError(response.url())) return;
     if (response.status() >= 400) {
       problems.push(`HTTP ${response.status()}: ${describe(response.request())}`);
     }
@@ -100,6 +117,7 @@ function watch(page: Page, appOrigin: string, expectedConsoleErrors: RegExp[], p
 
 export const test = base.extend<Options & Fixtures>({
   expectedConsoleErrors: [[], { option: true }],
+  expectedErrorPaths: [[], { option: true }],
 
   clientIp: async ({}, use, testInfo) => {
     await use(uniqueIp(testInfo));
@@ -109,7 +127,7 @@ export const test = base.extend<Options & Fixtures>({
     await use({ ...extraHTTPHeaders, [CLIENT_IP_HEADER]: clientIp });
   },
 
-  page: async ({ page, baseURL, expectedConsoleErrors }, use) => {
+  page: async ({ page, baseURL, expectedConsoleErrors, expectedErrorPaths }, use) => {
     const appOrigin = new URL(baseURL ?? 'http://localhost:8080').origin;
     const problems: string[] = [];
 
@@ -142,7 +160,7 @@ export const test = base.extend<Options & Fixtures>({
       },
     );
 
-    watch(page, appOrigin, expectedConsoleErrors, problems);
+    watch(page, appOrigin, expectedConsoleErrors, expectedErrorPaths, problems);
 
     await use(page);
 

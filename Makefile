@@ -69,8 +69,13 @@ e2e:
 		|| status=$$?; \
 	$(MAKE) --no-print-directory e2e-down; exit $$status
 
+## visual: visual regression (@visual) against the PHP production baselines in e2e/tests/__screenshots__ (design.md
+## §11.5). Same stack and teardown as `e2e`; never update the baselines to make it pass.
 visual:
-	./e2e/run.sh tests/visual.spec.ts
+	@status=0; \
+	$(MAKE) --no-print-directory e2e-up && BASE_URL=http://localhost:8080 ./e2e/run.sh --grep @visual \
+		|| status=$$?; \
+	$(MAKE) --no-print-directory e2e-down; exit $$status
 
 ## visual-baseline: (re)capture the screenshots from the PHP production site
 visual-baseline:

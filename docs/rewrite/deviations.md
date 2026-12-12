@@ -279,3 +279,22 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
     computed name, and `getByRole` ignores links hidden in the closed mobile menu.
 - **Why:** keep the suite deterministic (no internet, no rate-limit carry-over between tests) without weakening the
   production defaults.
+
+## 2026-12-12 — §11.5 visual regression details, integral box height (task Rewrite 18)
+
+- **What:**
+  - `e2e/tests/visual.spec.ts` uses the shared fixture of the functional suite (`e2e/tests/fixtures.ts`): the
+    third-party requests are answered locally (YouTube, hotlinked GIFs; both masked), any other external request,
+    console error or CSP violation fails the test. The fixture gained the option `expectedErrorPaths` so the 404 page
+    may answer 404; the spec asserts the status (200, 404 for `not-found`). Each page is a `describe` block, so test
+    titles read `<page> › looks like the baseline`. `make visual` starts and always stops the e2e stack like
+    `make e2e` and runs `--grep @visual`.
+  - The captcha paragraph `p.integral` gets MathJax's box from production in `assets/css/rewrite.css`: a minimum
+    height of 37.59px (2.8918em) with the 1em (15.275px) margins moved from `<math>` to the `<p>`, the formula
+    centered vertically. This replaces "a few pixels taller depending on the font" of the Rewrite 10 entry: without
+    a math font (the Playwright image) the MathML was 22px high and everything below the formula moved up by 16px
+    (contact page 7–9 % of pixels different); with a math font a taller rendering still grows the box.
+  - No baseline changed and no mask was widened; with the masks of the spec all 12 screenshots match the PHP
+    baselines pixel for pixel (a run with `maxDiffPixels: 0` passed).
+- **Why:** the visual suite has to be deterministic without the internet and is the proof that the look did not
+  change; the paragraph height is the only layout effect of the masked formula.
