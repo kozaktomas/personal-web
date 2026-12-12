@@ -21,3 +21,26 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
 - **What:** `[profile.release]` drops `panic = "abort"` (added by the scaffold task).
 - **Why:** with abort a handler panic kills the process instead of reaching `CatchPanicLayer`, so the "panics caught
   → 500" requirement of §8.2 would only hold in debug builds.
+
+## 2026-12-12 — §4/§9 asset hashes from rust-embed, no direct `sha2` yet (task Rewrite 04)
+
+- **What:** `ETag` and the `?v=` hash come from rust-embed's `Metadata::sha256_hash()` instead of hashing with
+  `sha2` in our code; `sha2` is not a direct dependency yet (the captcha token task adds it for HMAC).
+- **Why:** rust-embed already computes the SHA-256 of every file at compile time (it depends on `sha2` itself), so
+  hashing the same bytes again at startup would only duplicate work. The values are the same SHA-256 the design
+  asks for.
+
+## 2026-12-12 — §2 compression layer in `src/middleware/compression.rs` (task Rewrite 04)
+
+- **What:** the tower-http `CompressionLayer` is built in its own module `src/middleware/compression.rs` (not listed
+  in §2) and applied globally in `apply_layers`. It compresses only `text/*`, JavaScript, JSON, XML, web manifests
+  and SVG (gzip + br); fonts, raster images and PDFs are never compressed.
+- **Why:** tower-http's default predicate would compress woff2 and PDFs (already compressed). The custom predicate
+  needs a home with unit tests, and the middleware directory is where the other global layers live.
+
+## 2026-12-12 — §9 Raleway as one variable woff2 per subset (task Rewrite 04)
+
+- **What:** `assets/fonts/raleway/` holds two variable fonts (`raleway-latin-wght.woff2`,
+  `raleway-latin-ext-wght.woff2`, weight axis 100–900) instead of one file per weight.
+- **Why:** this is what the Google Fonts CSS2 API serves for `wght@100..900`; two files cover all nine weights with
+  the same rendering and fewer requests. The task spec allows it.

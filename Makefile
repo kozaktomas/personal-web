@@ -85,4 +85,4 @@ php-clean: php-cache
 	podman compose down
 
 php-upload-static:
-	rsync -auvz public root@prodvps:/root/apps/vps/static/static/kozak-in/
+	rsync -auvz assets/ root@prodvps:/root/apps/vps/static/static/kozak-in/public/

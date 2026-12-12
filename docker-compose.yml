@@ -19,7 +19,7 @@ services:
     ports:
       - "8081:8080"
     volumes:
-      - ./public:/static/public
+      - ./assets:/static/public
       - ./data/sock:/sock
     command:
       - "--app=personal_web"
