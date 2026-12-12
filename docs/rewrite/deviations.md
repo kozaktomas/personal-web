@@ -342,3 +342,22 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
   - The README (still with the old GitLab pipeline badge) now describes the Rust project and its make targets.
 - **Why:** the spec asks for no dangling references to the PHP code; the remaining hits are content, attribution
   and test fixtures that are correct after the removal.
+
+## 2026-12-12 — Security review and hardening (task Rewrite 22)
+
+- **What:**
+  - §8.2 / §4: both listeners are served by an own accept loop (`src/server.rs`) instead of `axum::serve`. axum 0.8
+    gives hyper no timer, so hyper's header read timeout never fired and a client could keep connections open
+    forever with a partial request head (slowloris) or an idle keep-alive connection. The loop uses hyper's
+    `http1::Builder` with `TokioTimer` and `header_read_timeout` = `REQUEST_TIMEOUT` (10 s), puts the peer address
+    into the extensions as `ConnectInfo<SocketAddr>` (same as `into_make_service_with_connect_info`) and drains
+    connections with hyper-util's `GracefulShutdown`. HTTP/1.1 only, as before (axum's `http2` feature was never on).
+  - New direct dependencies, all already in the tree under axum: `hyper` (`server`, `http1`), `hyper-util`
+    (`tokio`, `server`, `server-graceful`, `service`, `http1`), and tower's `util` feature (`ServiceExt::map_request`).
+    Reason: the timer and the graceful-shutdown watcher are not reachable through axum's API.
+  - §8.1: the metrics listener now gets the security headers, panic → 500, the body limit and the request timeout
+    (it had no middleware). Still no access log or HTTP metrics there.
+  - `Content::validate` is stricter for `_html` fields: event handlers after `/` or a quote (not only whitespace),
+    `javascript:`/`vbscript:` anywhere, and URL attributes (`href`, `src`, `srcset`, `action`, `formaction`,
+    `poster`) must be double-quoted, so single or no quotes cannot dodge the `https://` check.
+- **Why:** findings of the security review, see `docs/security-review.md`.

@@ -25,6 +25,9 @@ askama = "0.16.1"
 axum = "0.8"
 base64 = "0.23.1"
 hmac = "0.13.0"
+# hyper + hyper-util (already in the tree under axum): own accept loop with a header read timeout, src/server.rs.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "server-graceful", "service", "http1"] }
 jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
 metrics = "0.25.1"
 metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
@@ -38,7 +41,7 @@ sha2 = "0.11.3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "io-util"] }
 toml = "1.2.3"
-tower = "0.5"
+tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["catch-panic", "compression-br", "compression-gzip", "limit", "timeout", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }

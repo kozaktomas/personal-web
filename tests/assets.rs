@@ -209,6 +209,25 @@ async fn unsafe_and_unknown_paths_are_404() {
         "/files/..%2fcss%2fmain.css",
         "/files/%2e%2e",
         "/files/",
+        // Double encoding: decoded once, `%2e` stays literal text, so these are just unknown names.
+        "/assets/%252e%252e/Cargo.toml",
+        "/assets/css/%252e%252e%252fmain.css",
+        "/files/%252e%252e%252fCargo.toml",
+        // Unicode look-alike dots (U+2024 one dot leader, U+FF0E fullwidth full stop, U+3002) and an overlong
+        // UTF-8 dot (`%c0%ae`, invalid UTF-8 → path rejection → 404).
+        "/assets/%e2%80%a4%e2%80%a4/Cargo.toml",
+        "/assets/%ef%bc%8e%ef%bc%8e/Cargo.toml",
+        "/assets/%e3%80%82%e3%80%82/Cargo.toml",
+        "/assets/%c0%ae%c0%ae/Cargo.toml",
+        "/files/%c0%ae%c0%ae%2fCargo.toml",
+        // Backslash variants and absolute paths.
+        "/assets/..%5cCargo.toml",
+        "/assets/css%5c..%5c..%5cCargo.toml",
+        "/files/..%5cCargo.toml",
+        "/assets/%2fetc%2fpasswd",
+        "/files/%2fetc%2fpasswd",
+        "/assets/..%2f..%2fsrc%2fmain.rs",
+        "/assets/css/..%2f..%2fCargo.toml",
     ] {
         let (response, body) = get(uri).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");

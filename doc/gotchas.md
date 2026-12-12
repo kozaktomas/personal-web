@@ -27,6 +27,10 @@ Add new ones here when you hit them.
 
 - **`panic = "abort"` must stay out of `[profile.release]`**: with abort a handler panic kills the process instead of
   reaching `CatchPanicLayer` (works in debug, breaks in production).
+- **`axum::serve` has no header read timeout** (axum 0.8): it builds hyper connections without a timer, so hyper's
+  default 30 s `header_read_timeout` is silently off and a client can hold a connection open forever by sending a
+  partial request head (or nothing). `TimeoutLayer` only starts after the head arrived. `src/server.rs` is the
+  replacement; keep using it for every listener (`tests/server.rs` fails without the timer).
 - **axum's `Redirect::permanent` is 308.** The site needs 301 → `pages::moved_permanently`.
 - **axum's `Path` extractor answers 400 on bad percent-encoding**; asset handlers take `Result<Path<_>, PathRejection>`
   and return 404. `Path` is percent-decoded, so `%2e%2e` arrives as `..` (caught by `is_safe_path`).

@@ -29,11 +29,13 @@ The router is called in-process with `tower::ServiceExt::oneshot`; no sockets, n
 | `tests/contact_api.rs` | every branch of the API check order, error contract, honeypot, notifier, headers |
 | `tests/rate_limit.rs` | 5/15 min per IP, 60/h global, `Retry-After`, client IP from connect info / trusted header |
 | `tests/discord.rs` | `DiscordNotifier` against a wiremock server; notifier wiring in `AppState` |
-| `tests/security_headers.rs` | headers on every route (`ROUTES`), 404/405/408/413/500, request id, cache defaults |
+| `tests/security_headers.rs` | headers on every route (`ROUTES`), 404/405/408/413/500 and the metrics listener, no `Set-Cookie`, request id, cache defaults |
 | `tests/assets.rs` | bodies, content types, ETag/304, cache headers, path safety, compression |
 | `tests/frontend.rs` | `/assets/js/app.js` served, module script tag in the layout |
 | `tests/metrics.rs` | metrics router renders series; public router has no `/metrics` |
 | `tests/health.rs` | `/healthz`, fallback |
+| `tests/server.rs` | the accept loop over real TCP: header read timeout (slowloris, idle, keep-alive), `ConnectInfo` and the per-IP limit, graceful shutdown completes a slow request |
+| `tests/fuzz.rs` | 10 000 random byte bodies and 10 000 random JSON values against the contact API (only 4xx + JSON, nothing delivered), random and mutated tokens against the verifier; seeded `StdRng`, ~15 s in debug |
 
 ### Helpers (`tests/common/mod.rs`, `mod common;` in a test crate)
 

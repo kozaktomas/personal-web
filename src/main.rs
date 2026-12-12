@@ -10,14 +10,13 @@
 
 #![forbid(unsafe_code)]
 
-use std::future::IntoFuture;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use kozak_in::config::Config;
 use kozak_in::content::Content;
-use kozak_in::{AppState, build_app, build_metrics_app, telemetry};
+use kozak_in::{AppState, build_app, build_metrics_app, server, telemetry};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
@@ -131,9 +130,12 @@ async fn serve() -> ExitCode {
             if let Ok(addr) = listener.local_addr() {
                 tracing::info!(addr = %addr, "metrics listening");
             }
-            let server = axum::serve(listener, build_metrics_app())
-                .with_graceful_shutdown(shutdown_requested(shutdown_rx.clone()));
-            Some(tokio::spawn(server.into_future()))
+            let server = server::serve(
+                listener,
+                build_metrics_app(),
+                shutdown_requested(shutdown_rx.clone()),
+            );
+            Some(tokio::spawn(server))
         }
         None => {
             tracing::info!("METRICS_ADDR is empty, metrics listener disabled");
@@ -150,11 +152,9 @@ async fn serve() -> ExitCode {
         }
     });
 
-    let server = axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(shutdown_requested(shutdown_rx.clone()));
+    // Own accept loop instead of `axum::serve`: it adds a header read timeout (src/server.rs) and inserts
+    // `ConnectInfo<SocketAddr>` like `into_make_service_with_connect_info`.
+    let server = server::serve(listener, app, shutdown_requested(shutdown_rx.clone()));
     let servers = async {
         let result = server.await;
         if let Some(metrics_server) = metrics_server {

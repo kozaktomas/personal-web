@@ -2,10 +2,14 @@
 
 ## Listeners
 
-- Public listener `LISTEN_ADDR` (default `0.0.0.0:8080`): `build_app(state)` in `src/lib.rs`, served with
-  `into_make_service_with_connect_info::<SocketAddr>()` so handlers can read the TCP peer (`ConnectInfo`).
+- Both listeners run on `server::serve` (`src/server.rs`), not `axum::serve`: HTTP/1.1 only, hyper with a timer and
+  `header_read_timeout` = 10 s (a request head must be complete 10 s after the connection starts waiting for one,
+  which also closes idle keep-alive connections), and the TCP peer inserted as `ConnectInfo<SocketAddr>` like
+  `into_make_service_with_connect_info` (handlers and `client_ip` read it as before).
+- Public listener `LISTEN_ADDR` (default `0.0.0.0:8080`): `build_app(state)` in `src/lib.rs`.
 - Metrics listener `METRICS_ADDR` (default `0.0.0.0:9090`, empty = off): `build_metrics_app()` →
-  `src/routes/metrics.rs`, only `GET /metrics`, no middleware stack, plain 404 for anything else.
+  `src/routes/metrics.rs`, only `GET /metrics`, plain 404 for anything else. Layers: security headers, panic → 500,
+  body limit, timeout; no access log and no HTTP metrics (scrapes would drown them).
 - Shutdown: one `watch` channel; SIGTERM/SIGINT flips it, both servers stop accepting and drain, a 10 s grace timer
   ends the process if requests hang (`src/main.rs`).
 

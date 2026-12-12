@@ -15,6 +15,7 @@ pub mod middleware;
 pub mod notify;
 pub mod ratelimit;
 pub mod routes;
+pub mod server;
 pub mod state;
 pub mod telemetry;
 pub mod templates;
@@ -43,8 +44,22 @@ pub fn build_app(state: AppState) -> Router {
 
 /// Builds the application of the metrics listener (`METRICS_ADDR`): only `GET /metrics`, rendered from the
 /// process-wide recorder ([`telemetry::metrics_handle`]).
+///
+/// It gets the security headers (design §8.1 says every response), panic → 500 and the request timeout, but not
+/// the access log or the HTTP metrics: Prometheus scrapes every few seconds and would drown both.
 pub fn build_metrics_app() -> Router {
-    routes::metrics::router(telemetry::metrics_handle())
+    routes::metrics::router(telemetry::metrics_handle()).layer(
+        ServiceBuilder::new()
+            .layer(axum::middleware::from_fn(
+                middleware::security_headers::security_headers,
+            ))
+            .layer(CatchPanicLayer::custom(error::panic_response))
+            .layer(RequestBodyLimitLayer::new(BODY_LIMIT_BYTES))
+            .layer(TimeoutLayer::with_status_code(
+                StatusCode::REQUEST_TIMEOUT,
+                REQUEST_TIMEOUT,
+            )),
+    )
 }
 
 /// Wraps `router` in the global middleware stack (design §8.1, §8.2).

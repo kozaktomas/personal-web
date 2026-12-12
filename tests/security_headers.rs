@@ -14,7 +14,7 @@ use http_body_util::BodyExt;
 use kozak_in::config::Config;
 use kozak_in::content::Content;
 use kozak_in::routes;
-use kozak_in::{AppState, apply_layers, build_app};
+use kozak_in::{AppState, apply_layers, build_app, build_metrics_app};
 use tower::ServiceExt;
 
 const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' \
@@ -119,6 +119,10 @@ fn assert_security_headers(response: &Response<Body>) {
     assert!(
         !headers.contains_key("x-powered-by"),
         "x-powered-by present"
+    );
+    assert!(
+        !headers.contains_key(header::SET_COOKIE),
+        "set-cookie present"
     );
 }
 
@@ -293,4 +297,17 @@ async fn missing_request_id_is_generated() {
     let id = response.headers()["x-request-id"].to_str().unwrap();
     assert_eq!(id.len(), 32, "{id}");
     assert!(id.bytes().all(|b| b.is_ascii_hexdigit()), "{id}");
+}
+
+#[tokio::test]
+async fn metrics_listener_has_security_headers() {
+    for (method, uri, status) in [
+        (Method::GET, "/metrics", StatusCode::OK),
+        (Method::GET, "/nope", StatusCode::NOT_FOUND),
+        (Method::POST, "/metrics", StatusCode::METHOD_NOT_ALLOWED),
+    ] {
+        let response = send(build_metrics_app(), request(method.clone(), uri)).await;
+        assert_eq!(response.status(), status, "{method} {uri}");
+        assert_security_headers(&response);
+    }
 }

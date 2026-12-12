@@ -7,6 +7,7 @@ Every file that matters, what it owns, and where new things go. Paths are relati
 | File | Responsibility |
 |---|---|
 | `src/main.rs` | CLI: `serve` (default) and `healthcheck`. Reads `Config`, loads `Content`, binds `LISTEN_ADDR` and `METRICS_ADDR`, metrics upkeep task (5 s), graceful shutdown on SIGTERM/SIGINT (10 s grace). Exit codes: 0 ok, 1 runtime/unhealthy, 2 config/content/usage. `healthcheck` hand-writes `GET /healthz` to 127.0.0.1 (distroless has no curl). |
+| `src/server.rs` | `serve(listener, router, shutdown)`: the accept loop of both listeners (hyper HTTP/1.1 with `header_read_timeout` 10 s, `ConnectInfo<SocketAddr>`, graceful shutdown via hyper-util `GracefulShutdown`). Replaces `axum::serve`, which sets no hyper timer. |
 | `src/lib.rs` | `build_app(state)` = `routes::router` + `apply_layers`; `build_metrics_app()`; `apply_layers` holds the global middleware order (see `doc/request-flow.md`); `BODY_LIMIT_BYTES` (16 KiB), `REQUEST_TIMEOUT` (10 s). |
 | `src/config.rs` | `Config::from_env()` → `from_map(&HashMap)`; validation of every variable; `Secret<T>` (Debug = `[redacted]`); `ConfigError::variable()`. |
 | `src/state.rs` | `AppState` (all `Arc`): config, content, clock, captcha signer, notifier, rate limits. `with_clock` rebuilds signer, limiters and notifier on the new clock; `with_notifier` swaps the notifier (call it after `with_clock`). |

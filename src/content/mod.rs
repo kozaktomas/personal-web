@@ -298,7 +298,8 @@ impl Content {
     /// - required strings are non-empty and have no leading/trailing whitespace (optional ones too, when set);
     /// - every logo, local skill GIF, talk image and local thesis link exists among the embedded assets;
     /// - external URLs (skill GIFs, thesis links, talk links, `href`/`src` inside `_html` fields) are `https://`;
-    /// - `_html` fields contain no `<script>`, `style=` or `on*=` (the CSP and design §8.1 forbid them);
+    /// - `_html` fields contain no `<script>`, `style=`, `on*=` or `javascript:`/`vbscript:` (the CSP and design §8.1
+    ///   forbid them), and their URL attributes are double-quoted (so the checks above cannot be dodged by quoting);
     /// - a talk has exactly one media kind, a valid YouTube id (`^[A-Za-z0-9_-]{11}$`), an `alt` for an image;
     /// - skill names and their [`webalize`]d ids are unique.
     ///
@@ -532,10 +533,30 @@ impl Validator {
                 &format!("{field} contains an on*= event handler attribute"),
             );
         }
-        for attr in ["href=\"", "src=\""] {
+        for scheme in SCRIPT_SCHEMES {
+            if lower.contains(scheme) {
+                self.problem(at, &format!("{field} contains a {scheme} URL"));
+            }
+        }
+        for attr in URL_ATTRIBUTES {
             for (pos, _) in lower.match_indices(attr) {
-                let start = pos + attr.len();
-                let value = html[start..].split('"').next().unwrap_or_default();
+                if !starts_attribute(&lower, pos) {
+                    continue;
+                }
+                let after_name = lower[pos + attr.len()..].trim_start();
+                let Some(after_eq) = after_name.strip_prefix('=') else {
+                    continue;
+                };
+                // Byte offsets of `lower` and `html` are the same (ASCII lowercasing keeps lengths).
+                let value_start = html.len() - after_eq.trim_start().len();
+                let Some(value) = html[value_start..].strip_prefix('"') else {
+                    self.problem(
+                        at,
+                        &format!("{field}: the {attr} value must be in double quotes"),
+                    );
+                    continue;
+                };
+                let value = value.split('"').next().unwrap_or_default();
                 let local = value.starts_with('/') && !value.starts_with("//");
                 if !local && !is_https_url(value) {
                     self.problem(
@@ -546,6 +567,22 @@ impl Validator {
             }
         }
     }
+}
+
+/// URL-carrying attributes checked inside `_html` fields: the value must be double-quoted and `https://` or a local
+/// `/path`.
+const URL_ATTRIBUTES: &[&str] = &["href", "src", "srcset", "action", "formaction", "poster"];
+
+/// URL schemes that run code; rejected anywhere in an `_html` field (attribute or not).
+const SCRIPT_SCHEMES: &[&str] = &["javascript:", "vbscript:"];
+
+/// Whether the attribute name at byte `pos` of `lower` starts a new attribute: browsers accept whitespace, `/` and,
+/// right after a quoted value, a quote as the separator (`<a href="x"onclick=…>`, `<a/onclick=…>`).
+fn starts_attribute(lower: &str, pos: usize) -> bool {
+    lower[..pos]
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_whitespace() || matches!(c, '/' | '"' | '\''))
 }
 
 /// Whether `path` (relative to `assets/`) is embedded.
@@ -579,16 +616,14 @@ fn is_youtube_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// Whether lowercase HTML contains an attribute like ` onclick=` (whitespace, `on`, letters, `=`).
+/// Whether lowercase HTML contains an attribute like ` onclick=` (a separator, `on`, letters, `=`).
 fn has_event_handler_attribute(lower: &str) -> bool {
     lower.match_indices("on").any(|(pos, _)| {
-        let preceded_by_space = lower[..pos]
-            .chars()
-            .next_back()
-            .is_some_and(char::is_whitespace);
         let rest = &lower[pos + 2..];
         let name_len = rest.bytes().take_while(u8::is_ascii_lowercase).count();
-        preceded_by_space && name_len > 0 && rest[name_len..].trim_start().starts_with('=')
+        starts_attribute(lower, pos)
+            && name_len > 0
+            && rest[name_len..].trim_start().starts_with('=')
     })
 }
 
@@ -926,6 +961,35 @@ mod tests {
                 "<a target=\"_blank\" href=\"https://www.bloomreach.com\">",
                 "<a onclick=\"x()\" href=\"https://www.bloomreach.com\">",
             ),
+            // Separators other than whitespace before a handler.
+            (
+                "<a target=\"_blank\" href=\"https://www.bloomreach.com\">",
+                "<a target=\"_blank\" href=\"https://www.bloomreach.com\"onclick=\"x()\">",
+            ),
+            (
+                "<a target=\"_blank\" href=\"https://www.bloomreach.com\">",
+                "<a/onclick=\"x()\" href=\"https://www.bloomreach.com\">",
+            ),
+            // Single-quoted or unquoted URL attributes would dodge the https:// check.
+            (
+                "href=\"https://www.bloomreach.com\"",
+                "href='javascript:alert(1)'",
+            ),
+            ("href=\"https://www.bloomreach.com\"", "href=//evil.example"),
+            (
+                "href=\"https://www.bloomreach.com\"",
+                "href = 'https://www.bloomreach.com'",
+            ),
+            // Script schemes anywhere, and other URL attributes.
+            (
+                "<a target=\"_blank\" href=\"https://www.bloomreach.com\">",
+                "<a target=\"_blank\" href=\"https://www.bloomreach.com\" formaction=\"http://evil.example\">",
+            ),
+            (
+                "850&nbsp;brands",
+                "<svg><a xlink:href=\"JavaScript:x()\">x</a></svg>",
+            ),
+            ("850&nbsp;brands", "vbscript:msgbox"),
         ] {
             let problems = invalid_problems(load_with("experience", |s| replace_once(s, from, to)));
             assert!(
@@ -939,6 +1003,8 @@ mod tests {
             "<a href=\"https://x\">online</a>"
         ));
         assert!(has_event_handler_attribute("<img src=x onerror =\"y\">"));
+        assert!(has_event_handler_attribute("<img src=\"x\"onerror=\"y\">"));
+        assert!(has_event_handler_attribute("<img/onerror=\"y\">"));
     }
 
     #[test]
