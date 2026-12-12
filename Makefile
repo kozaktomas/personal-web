@@ -2,6 +2,7 @@
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
 
 .PHONY: check frontend frontend-check fmt fmt-check lint test run build e2e visual visual-baseline \
+	image up down e2e-up e2e-down \
 	php-up php-prerelease php-test php-e2e php-e2e-local-open php-e2e-local-run php-cmd php-stop php-cache \
 	php-clean php-upload-static
 
@@ -41,6 +42,24 @@ run: frontend
 build: frontend
 	$(CARGO) build --release --locked
 
+## image: the production image as kozak-in:dev (multi-stage Dockerfile, builds the frontend itself)
+image:
+	docker build -t kozak-in:dev --build-arg VERSION=dev --build-arg REVISION=$$(git rev-parse HEAD) .
+
+## up/down: the image with APP_ENV=development on :8080 (metrics :9090), docker-compose.yml
+up:
+	docker compose up -d --build --wait
+
+down:
+	docker compose down
+
+## e2e-up/e2e-down: production image + mock Discord (:3000) for Playwright, docker-compose.e2e.yml
+e2e-up:
+	docker compose -f docker-compose.e2e.yml up -d --build --wait
+
+e2e-down:
+	docker compose -f docker-compose.e2e.yml down
+
 # Playwright in the pinned Docker image (e2e/run.sh); not part of `check` because it is slow.
 # BASE_URL defaults to http://localhost:8080.
 e2e:
@@ -59,19 +78,19 @@ php-up:
 	mkdir -p temp/cache
 	mkdir -p temp/sessions
 	mkdir -p log
-	podman compose up -d php lb
-	podman compose exec php composer install
+	podman compose -f docker-compose.php.yml up -d php lb
+	podman compose -f docker-compose.php.yml exec php composer install
 	@echo "App is running on http://localhost:8081"
 
 php-prerelease: php-test php-e2e php-upload-static
 
 php-test:
-	podman compose exec php php vendor/bin/tester -c tests/unit/php.ini tests/unit/
-	podman compose exec php php vendor/bin/phpstan analyse -c phpstan.neon --memory-limit=256M -l max app
+	podman compose -f docker-compose.php.yml exec php php vendor/bin/tester -c tests/unit/php.ini tests/unit/
+	podman compose -f docker-compose.php.yml exec php php vendor/bin/phpstan analyse -c phpstan.neon --memory-limit=256M -l max app
 
 php-e2e:
 	@echo "Running E2E tests"
-	podman compose run e2e
+	podman compose -f docker-compose.php.yml run e2e
 
 php-e2e-local-open:
 	@echo "npm needs to be installed"
@@ -84,20 +103,20 @@ php-e2e-local-run:
 	node tests/e2e/node_modules/.bin/cypress run --env APP_BASE_URL=http://localhost:8081 -P tests/e2e/
 
 php-cmd:
-	podman compose up -d
-	podman compose exec php bash
+	podman compose -f docker-compose.php.yml up -d
+	podman compose -f docker-compose.php.yml exec php bash
 
 php-stop:
-	podman compose stop
+	podman compose -f docker-compose.php.yml stop
 
 php-cache:
-	podman compose exec php rm -rf temp/*
-	podman compose exec php rm -rf log/*
-	podman compose exec php mkdir -p temp/sessions
-	podman compose exec php mkdir -p log
+	podman compose -f docker-compose.php.yml exec php rm -rf temp/*
+	podman compose -f docker-compose.php.yml exec php rm -rf log/*
+	podman compose -f docker-compose.php.yml exec php mkdir -p temp/sessions
+	podman compose -f docker-compose.php.yml exec php mkdir -p log
 
 php-clean: php-cache
-	podman compose down
+	podman compose -f docker-compose.php.yml down
 
 php-upload-static:
 	rsync -auvz assets/ root@prodvps:/root/apps/vps/static/static/kozak-in/public/

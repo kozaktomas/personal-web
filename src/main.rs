@@ -73,6 +73,15 @@ async fn serve() -> ExitCode {
         }
     }
 
+    if config.allow_insecure_base_url {
+        tracing::warn!("ALLOW_INSECURE_BASE_URL=true: PUBLIC_BASE_URL may use http:// (e2e only)");
+    }
+    if config.allow_insecure_webhook {
+        tracing::warn!(
+            "ALLOW_INSECURE_WEBHOOK=true: DISCORD_WEBHOOK_URL may use http:// (e2e only)"
+        );
+    }
+
     let content = match Content::load() {
         Ok(content) => content,
         Err(err) => {

@@ -71,6 +71,10 @@ pub struct Config {
     pub discord_webhook_url: Option<Secret<String>>,
     /// `TRUSTED_CLIENT_IP_HEADER`; `None` when unset or empty (the TCP peer address is used).
     pub trusted_client_ip_header: Option<String>,
+    /// `ALLOW_INSECURE_BASE_URL=true`: an `http://` `PUBLIC_BASE_URL` is accepted in production (e2e only).
+    pub allow_insecure_base_url: bool,
+    /// `ALLOW_INSECURE_WEBHOOK=true`: an `http://` `DISCORD_WEBHOOK_URL` is accepted in production (e2e only).
+    pub allow_insecure_webhook: bool,
 }
 
 /// Invalid configuration. Every variant names the offending variable; none contains a secret value.
@@ -101,9 +105,17 @@ pub enum ConfigError {
     /// `CAPTCHA_SECRET` is shorter than [`MIN_CAPTCHA_SECRET_LEN`] bytes.
     #[error("CAPTCHA_SECRET must be at least {MIN_CAPTCHA_SECRET_LEN} bytes, got {0}")]
     CaptchaSecretTooShort(usize),
-    /// `DISCORD_WEBHOOK_URL` does not use `https://` (production).
+    /// `DISCORD_WEBHOOK_URL` does not use `https://` (production without `ALLOW_INSECURE_WEBHOOK=true`).
     #[error("DISCORD_WEBHOOK_URL must start with https://")]
     InsecureWebhookUrl,
+    /// A boolean flag is neither `true`, `false` nor empty.
+    #[error("{var} must be \"true\" or \"false\", got {value:?}")]
+    InvalidBool {
+        /// Variable name.
+        var: &'static str,
+        /// The rejected value (flags are not secret).
+        value: String,
+    },
     /// `TRUSTED_CLIENT_IP_HEADER` is not a valid HTTP header name.
     #[error("TRUSTED_CLIENT_IP_HEADER is not a valid header name: {0:?}")]
     InvalidHeaderName(String),
@@ -114,7 +126,9 @@ impl ConfigError {
     #[must_use]
     pub fn variable(&self) -> &'static str {
         match self {
-            Self::Missing(var) | Self::InvalidAddr { var, .. } => var,
+            Self::Missing(var) | Self::InvalidAddr { var, .. } | Self::InvalidBool { var, .. } => {
+                var
+            }
             Self::InvalidAppEnv(_) => "APP_ENV",
             Self::InvalidPublicBaseUrl { .. } => "PUBLIC_BASE_URL",
             Self::CaptchaSecretTooShort(_) => "CAPTCHA_SECRET",
@@ -159,8 +173,18 @@ impl Config {
             value => Some(parse_addr("METRICS_ADDR", value)?),
         };
 
+        // Escape hatches for the e2e compose stack, which runs a production build against plain-HTTP
+        // localhost and a mock Discord server. Both must be set explicitly; production never sets them.
+        let allow_insecure_base_url =
+            parse_bool("ALLOW_INSECURE_BASE_URL", get("ALLOW_INSECURE_BASE_URL"))?;
+        let allow_insecure_webhook =
+            parse_bool("ALLOW_INSECURE_WEBHOOK", get("ALLOW_INSECURE_WEBHOOK"))?;
+
         let public_base_url = get("PUBLIC_BASE_URL").unwrap_or(DEFAULT_PUBLIC_BASE_URL);
-        validate_public_base_url(public_base_url, app_env)?;
+        validate_public_base_url(
+            public_base_url,
+            app_env.is_development() || allow_insecure_base_url,
+        )?;
 
         let captcha_secret = match get("CAPTCHA_SECRET").filter(|s| !s.is_empty()) {
             Some(secret) if secret.len() < MIN_CAPTCHA_SECRET_LEN => {
@@ -176,7 +200,11 @@ impl Config {
         };
 
         let discord_webhook_url = match get("DISCORD_WEBHOOK_URL").filter(|s| !s.is_empty()) {
-            Some(url) if app_env == AppEnv::Production && !url.starts_with("https://") => {
+            Some(url)
+                if app_env == AppEnv::Production
+                    && !allow_insecure_webhook
+                    && !url.starts_with("https://") =>
+            {
                 return Err(ConfigError::InsecureWebhookUrl);
             }
             Some(url) => Some(Secret::new(url.to_owned())),
@@ -198,7 +226,22 @@ impl Config {
             captcha_secret: Secret::new(captcha_secret),
             discord_webhook_url,
             trusted_client_ip_header,
+            allow_insecure_base_url,
+            allow_insecure_webhook,
         })
+    }
+}
+
+/// Parses a boolean flag: unset, empty or `false` → `false`, `true` → `true`, anything else is an error
+/// (a typo such as `ture` must not silently fall back to the safe default nobody asked for).
+fn parse_bool(var: &'static str, value: Option<&str>) -> Result<bool, ConfigError> {
+    match value.map(str::trim) {
+        None | Some("" | "false") => Ok(false),
+        Some("true") => Ok(true),
+        Some(other) => Err(ConfigError::InvalidBool {
+            var,
+            value: other.to_owned(),
+        }),
     }
 }
 
@@ -209,7 +252,8 @@ fn parse_addr(var: &'static str, value: &str) -> Result<SocketAddr, ConfigError>
     })
 }
 
-fn validate_public_base_url(url: &str, app_env: AppEnv) -> Result<(), ConfigError> {
+/// Validates `PUBLIC_BASE_URL`; `allow_http` is true in development or with `ALLOW_INSECURE_BASE_URL=true`.
+fn validate_public_base_url(url: &str, allow_http: bool) -> Result<(), ConfigError> {
     let invalid = |reason| {
         Err(ConfigError::InvalidPublicBaseUrl {
             reason,
@@ -219,7 +263,7 @@ fn validate_public_base_url(url: &str, app_env: AppEnv) -> Result<(), ConfigErro
     let host = if let Some(rest) = url.strip_prefix("https://") {
         rest
     } else if let Some(rest) = url.strip_prefix("http://") {
-        if !app_env.is_development() {
+        if !allow_http {
             return invalid("must start with https:// in production");
         }
         rest
@@ -461,6 +505,106 @@ mod tests {
             Config::from_map(&bad).unwrap_err().variable(),
             "TRUSTED_CLIENT_IP_HEADER"
         );
+    }
+
+    #[test]
+    fn insecure_flags_default_to_false() {
+        let config = Config::from_map(&prod_vars()).unwrap();
+        assert!(!config.allow_insecure_base_url);
+        assert!(!config.allow_insecure_webhook);
+    }
+
+    #[test]
+    fn allow_insecure_base_url_permits_http_in_production() {
+        let vars = with(
+            with(prod_vars(), "PUBLIC_BASE_URL", "http://localhost:8080"),
+            "ALLOW_INSECURE_BASE_URL",
+            "true",
+        );
+        let config = Config::from_map(&vars).unwrap();
+        assert_eq!(config.app_env, AppEnv::Production);
+        assert_eq!(config.public_base_url, "http://localhost:8080");
+        assert!(config.allow_insecure_base_url);
+        assert!(!config.allow_insecure_webhook);
+    }
+
+    #[test]
+    fn allow_insecure_base_url_false_keeps_https_required() {
+        for flag in ["false", ""] {
+            let vars = with(
+                with(prod_vars(), "PUBLIC_BASE_URL", "http://localhost:8080"),
+                "ALLOW_INSECURE_BASE_URL",
+                flag,
+            );
+            let err = Config::from_map(&vars).unwrap_err();
+            assert_eq!(err.variable(), "PUBLIC_BASE_URL", "flag {flag:?}");
+        }
+    }
+
+    #[test]
+    fn allow_insecure_base_url_does_not_relax_other_rules() {
+        let vars = with(
+            with(prod_vars(), "PUBLIC_BASE_URL", "ftp://localhost"),
+            "ALLOW_INSECURE_BASE_URL",
+            "true",
+        );
+        assert_eq!(
+            Config::from_map(&vars).unwrap_err().variable(),
+            "PUBLIC_BASE_URL"
+        );
+    }
+
+    #[test]
+    fn allow_insecure_webhook_permits_http_in_production() {
+        let vars = with(
+            with(
+                prod_vars(),
+                "DISCORD_WEBHOOK_URL",
+                "http://mock-discord:3000/webhook",
+            ),
+            "ALLOW_INSECURE_WEBHOOK",
+            "true",
+        );
+        let config = Config::from_map(&vars).unwrap();
+        assert_eq!(
+            config.discord_webhook_url.unwrap().expose(),
+            "http://mock-discord:3000/webhook"
+        );
+        assert!(config.allow_insecure_webhook);
+        assert!(!config.allow_insecure_base_url);
+    }
+
+    #[test]
+    fn insecure_base_url_flag_does_not_allow_http_webhook() {
+        let vars = with(
+            with(
+                prod_vars(),
+                "DISCORD_WEBHOOK_URL",
+                "http://mock-discord:3000/webhook",
+            ),
+            "ALLOW_INSECURE_BASE_URL",
+            "true",
+        );
+        assert_eq!(
+            Config::from_map(&vars).unwrap_err(),
+            ConfigError::InsecureWebhookUrl
+        );
+    }
+
+    #[test]
+    fn invalid_bool_flag_is_an_error() {
+        for var in ["ALLOW_INSECURE_BASE_URL", "ALLOW_INSECURE_WEBHOOK"] {
+            let err = Config::from_map(&with(prod_vars(), var, "yes")).unwrap_err();
+            assert_eq!(
+                err,
+                ConfigError::InvalidBool {
+                    var,
+                    value: "yes".to_owned()
+                }
+            );
+            assert_eq!(err.variable(), var);
+            assert!(err.to_string().contains(var));
+        }
     }
 
     #[test]

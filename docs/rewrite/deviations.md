@@ -226,3 +226,38 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
     enforce it. The MathML test compares the rebuilt integral with `templates/partials/integral.html` itself.
 - **Why:** details §7/§10 leave open; matching the server's character classes avoids a request the server would
   reject for a reason the client did not show.
+
+## 2026-12-12 — §5 `ALLOW_INSECURE_BASE_URL` and `ALLOW_INSECURE_WEBHOOK` (task Rewrite 16)
+
+- **What:** two new boolean variables (default `false`; accepted values `true`, `false` or empty, anything else is a
+  config error naming the variable, exit 2). With `APP_ENV=production`:
+  - `ALLOW_INSECURE_BASE_URL=true` accepts an `http://` `PUBLIC_BASE_URL` (all other URL rules stay);
+  - `ALLOW_INSECURE_WEBHOOK=true` accepts an `http://` `DISCORD_WEBHOOK_URL`.
+  Each flag relaxes only its own variable, and the process logs a warning at startup when one is set. Rows for the
+  §5 table:
+
+  | Var | Default | Meaning |
+  |---|---|---|
+  | `ALLOW_INSECURE_BASE_URL` | `false` | `true` allows `http://` in `PUBLIC_BASE_URL` in production (e2e stack only) |
+  | `ALLOW_INSECURE_WEBHOOK` | `false` | `true` allows `http://` in `DISCORD_WEBHOOK_URL` in production (e2e stack only) |
+- **Why:** `docker-compose.e2e.yml` runs the production image (`APP_ENV=production`) against
+  `http://localhost:8080` and the plain-HTTP mock Discord server; §5 would reject both. Explicit opt-in flags keep
+  the production default strict instead of loosening the `https://` rule for everyone.
+
+## 2026-12-12 — §12 image build details (task Rewrite 16)
+
+- **What:**
+  - The build stage sets `ENV RUSTUP_TOOLCHAIN=1.92.0` (the toolchain shipped in `rust:1.92-bookworm`).
+  - `.dockerignore` also re-includes `build.rs` (not in the task's allowlist): Cargo needs it to build the crate.
+  - The Rust dependency layer is cached with BuildKit cache mounts (cargo registry and `/app/target`), not with a
+    dummy-`main.rs` layer; the binary is copied out of the cache mount in the same `RUN`.
+  - `musl-tools` is installed without a version pin (`hadolint ignore=DL3008`); the digest of the base image pins
+    the Debian snapshot.
+  - The old PHP `docker-compose.yml` moved to `docker-compose.php.yml` (the `php-*` Makefile targets use it until
+    the PHP removal task); `docker-compose.yml` is now the Rust dev stack. The dev stack also sets
+    `PUBLIC_BASE_URL=http://localhost:8080` (allowed in development) so the contact form's `Origin` check passes
+    locally, and `RUST_LOG=debug`.
+  - The mock Discord server records `body` as parsed JSON (raw text when the body is not JSON), ignores the query
+    string (`/webhook?wait=true` is recorded too), caps bodies at 1 MiB and keeps at most 1000 messages.
+- **Why:** without `RUSTUP_TOOLCHAIN` the copied `rust-toolchain.toml` (channel `1.92` + rustfmt/clippy) makes
+  rustup download another toolchain inside the build; the rest are details §12 and the task leave open.
