@@ -1,6 +1,7 @@
 //! Router assembly: every route of the public listener is registered here.
 
 pub mod assets;
+pub mod contact;
 pub mod health;
 pub mod pages;
 pub mod seo;
@@ -21,6 +22,7 @@ pub fn router(state: AppState) -> Router {
     let mut router = Router::new()
         .route("/", get(pages::home))
         .route("/resume", get(pages::resume))
+        .route("/contact", get(contact::page).post(contact::form_post))
         .route("/my-setup", get(pages::my_setup))
         .route("/talks", get(pages::talks))
         .route("/speeches", get(pages::speeches))

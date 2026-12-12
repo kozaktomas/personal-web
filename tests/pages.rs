@@ -186,7 +186,7 @@ async fn my_setup_renders() {
 
 #[tokio::test]
 async fn pages_answer_head() {
-    for uri in ["/", "/resume", "/my-setup", "/talks"] {
+    for uri in ["/", "/resume", "/contact", "/my-setup", "/talks"] {
         let request = Request::builder()
             .method(Method::HEAD)
             .uri(uri)
@@ -317,7 +317,7 @@ async fn robots_txt_is_exact() {
 #[tokio::test]
 async fn every_asset_link_resolves() {
     let mut checked = 0;
-    for uri in ["/", "/resume", "/my-setup", "/talks", "/nope"] {
+    for uri in ["/", "/resume", "/contact", "/my-setup", "/talks", "/nope"] {
         let (_, body) = page(uri).await;
         let links = asset_links(&body);
         assert!(!links.is_empty(), "{uri} has no asset links");
@@ -332,13 +332,13 @@ async fn every_asset_link_resolves() {
             checked += 1;
         }
     }
-    // 7 stylesheets + 3 favicons + photo on each page, 4 on the error page.
+    // 8 stylesheets + 3 favicons + photo on each page, 4 on the error page.
     assert!(checked >= 20, "checked only {checked}");
 }
 
 #[tokio::test]
 async fn pages_contain_no_inline_code() {
-    for uri in ["/", "/resume", "/my-setup", "/talks", "/nope"] {
+    for uri in ["/", "/resume", "/contact", "/my-setup", "/talks", "/nope"] {
         let (_, body) = page(uri).await;
         assert_no_inline_code(&body);
     }

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Contact me{% endblock %}
+{% block before_content %}
+    {#- The frontend shows the success message here, where the PHP site rendered its flash message. #}
+    <div id="contact_success" hidden></div>
+{% endblock %}
+{% block content %}
+    <div class="col-md-8">
+        <div class="inside-sec">
+            <section>
+
+                <h5 class="tittle">SAY HELLO</h5>
+                <div class="contact style-3 light-border padding-top-50 padding-bottom-50 padding-left-20 padding-right-20">
+
+                    <div class="contact-right">
+                        <form action="/contact" method="post" id="contact_form_main" class="contact-form" novalidate>
+                            <div id="contact_form_messages" role="alert" aria-live="polite"></div>
+                            <noscript>
+                                <p class="alert alert-danger">The contact form needs JavaScript. You can also write me an e-mail — see Professional Details.</p>
+                            </noscript>
+                            <ul class="row">
+                                <li class="col-sm-12">
+                                    <label>
+                                        <input type="text" name="name" maxlength="200" id="contact_form_main_name" placeholder="Name" class="form-control">
+                                    </label>
+                                </li>
+                                <li class="col-sm-12">
+                                    <label>
+                                        <input type="text" name="email" maxlength="200" id="contact_form_main_email" placeholder="E-mail" class="form-control">
+                                    </label>
+                                </li>
+                                <li class="col-sm-12">
+                                    <label>
+                                        <textarea name="content" maxlength="2000" id="contact_form_main_content" required placeholder="Your message" class="form-control"></textarea>
+                                    </label>
+                                </li>
+                                <li class="col-sm-12">
+                                    {% include "partials/integral.html" %}
+                                    <label>
+                                        <input type="number" name="captcha" min="0" max="999999" id="contact_form_main_captcha" required placeholder="Result of definite integral" class="form-control">
+                                    </label>
+                                </li>
+                                <li class="col-sm-12">
+                                    <input type="submit" name="send" value="SEND MESSAGE" class="contact-form-button" id="contact_form_main_button">
+                                </li>
+                            </ul>
+                            <div class="hp-field" aria-hidden="true"><label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+                            <input type="hidden" name="captcha_token" value="{{ captcha_token }}">
+                        </form>
+                    </div>
+                </div>
+
+                <div class="padding-left-30 padding-right-30 padding-top-50 padding-bottom-50">
+                    <div class="row ">
+                        <div class="col-md-4 text-center">
+                            <div class="icon-box ib-style-1 ib-circle ib-bordered ib-bordered-white ib-bordered-thin ib-medium ib-text-alt i-large">
+                                <div class="ib-icon"><i class="fa fa-slack text-primary"></i></div>
+                                <div class="ib-info text-dark">
+                                    <p><strong>Pehapkari:</strong> tomas.kozak</p>
+                                    <p><strong>Gophers:</strong> tomas.kozak</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4 text-center">
+                            <div class="icon-box ib-style-1 ib-circle ib-bordered ib-bordered-white ib-bordered-thin ib-medium ib-text-alt i-xlarge dark-text">
+                                <div class="ib-icon"><i class="fa fa-mobile text-primary"></i></div>
+                                <div class="ib-info text-dark">
+                                    <p>+420 730996957</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-4 text-center">
+                            <div class="icon-box ib-style-1 ib-circle ib-bordered ib-bordered-white ib-bordered-thin ib-medium ib-text-alt i-large">
+                                <div class="ib-icon"><i class="fa fa-envelope-o text-primary"></i></div>
+                                <div class="ib-info text-dark">
+                                    <p class="no-margin-bottom">
+                                        <a href="mailto:kozak@talko.cz" class="text-white">kozak@talko.cz</a>
+                                    </p>
+                                    <p><strong>Datovka: </strong>wxfffqt</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+
+            </section>
+        </div>
+    </div>
+{% endblock %}

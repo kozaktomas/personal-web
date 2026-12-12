@@ -1,5 +1,6 @@
-//! HTML pages (design §6): About me (`/`), Resumé (`/resume`), My setup (`/my-setup`), Talks (`/talks`) and the redirects `/speeches` → `/talks` and
-//! page path with a trailing slash → the path without it.
+//! HTML pages (design §6): About me (`/`), Resumé (`/resume`), My setup (`/my-setup`), Talks (`/talks`) and the
+//! redirects `/speeches` → `/talks` and page path with a trailing slash → the path without it. The contact page
+//! lives in [`crate::routes::contact`].
 
 use askama::Template;
 use axum::extract::State;

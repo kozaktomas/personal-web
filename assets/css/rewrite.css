@@ -1,0 +1,21 @@
+/* Additions of the Rust rewrite on top of the original theme CSS (loaded last). */
+
+/* Contact form honeypot: off-screen for people, still in the DOM for bots (no inline style, design §8.1). */
+.hp-field {
+    position: absolute;
+    left: -10000px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+/* Captcha integral rendered as MathML: roughly the size and spacing MathJax CHTML used (≈ 1.175 × the 13px
+   body text, 1em above and below). The browser's `display: block math` stays (it centers the formula and keeps
+   display style, so the ∫ is drawn large). Fonts with an OpenType MATH table first, so the integral sign gets its
+   large variant: Latin Modern / STIX Two (macOS) / Cambria (Windows) / DejaVu Math TeX Gyre (Linux). */
+.integral math[display="block"] {
+    margin: 1em 0;
+    font-size: 1.175em;
+    font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", "DejaVu Math TeX Gyre", math;
+}

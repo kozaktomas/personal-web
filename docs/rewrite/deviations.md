@@ -87,3 +87,22 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
   (issued at + 2 h), purged at most once per minute on insert.
 - **Why:** the task spec orders it this way so garbage tokens cannot fill the cache; "on the first verification
   attempt (right or wrong answer)" still holds, because the answer is checked after `verify` has consumed the nonce.
+
+## 2026-12-12 — §6/§8.1 contact page: `POST /contact` and `Cache-Control: no-store` (task Rewrite 10)
+
+- **What:** `POST /contact` (not in the §6 table) answers `303 See Other` → `/contact`; `GET /contact` sends
+  `Cache-Control: no-store` instead of the HTML default `no-cache`.
+- **Why:** the task spec asks for both. Without JavaScript the form posts to `/contact` (the API is JSON only,
+  §7), and the redirect brings the visitor back to the page with the `<noscript>` notice instead of a 405. The page
+  carries a fresh single-use captcha token, so no cache may store it.
+
+## 2026-12-12 — §1/§9 MathML integral styled by `assets/css/rewrite.css` (task Rewrite 10)
+
+- **What:** a new stylesheet `assets/css/rewrite.css` (loaded on every page right after `responsive.css`) holds
+  the honeypot rule and the MathML sizing of the captcha integral. The `math` element asks for fonts with an
+  OpenType MATH table by name (Latin Modern Math, STIX Two Math, Cambria Math, DejaVu Math TeX Gyre, then the
+  `math` generic); no math font is self-hosted.
+- **Why:** Chrome on Linux maps the `math` generic to FreeSerif, which has no MATH table, so the ∫ stayed text
+  sized. The listed fonts ship with macOS, Windows and common Linux desktops and give the large display-style ∫;
+  the formula is roughly MathJax's size (1.175 × body text, 1em vertical margin), a few pixels taller depending on
+  the font. A self-hosted math font would add ~0.5 MB for one formula.
