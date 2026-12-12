@@ -1,4 +1,33 @@
-up:
+# Rust app (kozak-in). Works without ~/.cargo/bin on PATH (Botka verification runs from a service environment).
+CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
+
+.PHONY: check fmt fmt-check lint test run build \
+	php-up php-prerelease php-test php-e2e php-e2e-local-open php-e2e-local-run php-cmd php-stop php-cache \
+	php-clean php-upload-static
+
+## check: everything CI checks for the Rust app (a later task adds the frontend)
+check: fmt-check lint test
+
+fmt:
+	$(CARGO) fmt
+
+fmt-check:
+	$(CARGO) fmt --check
+
+lint:
+	$(CARGO) clippy --all-targets --locked -- -D warnings
+
+test:
+	$(CARGO) test --locked
+
+run:
+	APP_ENV=development RUST_LOG=debug $(CARGO) run
+
+build:
+	$(CARGO) build --release --locked
+
+# Legacy PHP app (removed by the "Remove PHP" rewrite task).
+php-up:
 	touch .env
 	mkdir -p temp/cache
 	mkdir -p temp/sessions
@@ -7,41 +36,41 @@ up:
 	podman compose exec php composer install
 	@echo "App is running on http://localhost:8081"
 
-prerelease: test e2e upload-static
+php-prerelease: php-test php-e2e php-upload-static
 
-test:
+php-test:
 	podman compose exec php php vendor/bin/tester -c tests/unit/php.ini tests/unit/
 	podman compose exec php php vendor/bin/phpstan analyse -c phpstan.neon --memory-limit=256M -l max app
 
-e2e:
+php-e2e:
 	@echo "Running E2E tests"
 	podman compose run e2e
 
-e2e-local-open:
+php-e2e-local-open:
 	@echo "npm needs to be installed"
 	npm install --prefix tests/e2e
 	node tests/e2e/node_modules/.bin/cypress open --env APP_BASE_URL=http://localhost:8081 -P tests/e2e/
 
-e2e-local-run:
+php-e2e-local-run:
 	@echo "npm needs to be installed"
 	npm install --prefix tests/e2e
 	node tests/e2e/node_modules/.bin/cypress run --env APP_BASE_URL=http://localhost:8081 -P tests/e2e/
 
-cmd:
+php-cmd:
 	podman compose up -d
 	podman compose exec php bash
 
-stop:
+php-stop:
 	podman compose stop
 
-cache:
+php-cache:
 	podman compose exec php rm -rf temp/*
 	podman compose exec php rm -rf log/*
 	podman compose exec php mkdir -p temp/sessions
 	podman compose exec php mkdir -p log
 
-clean: cache
+php-clean: php-cache
 	podman compose down
 
-upload-static:
+php-upload-static:
 	rsync -auvz public root@prodvps:/root/apps/vps/static/static/kozak-in/
