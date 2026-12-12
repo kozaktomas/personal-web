@@ -1,8 +1,12 @@
 # Rust app (kozak-in). Works without ~/.cargo/bin on PATH (Botka verification runs from a service environment).
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
 
+# Linters run from pinned images, identical locally and in CI (job `security`, .github/workflows/ci.yml).
+HADOLINT_IMAGE ?= hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf002fb9348d6ccf19bd487b4a4675a16ff6d
+ACTIONLINT_IMAGE ?= rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
 .PHONY: check frontend frontend-check fmt fmt-check lint test run build e2e visual visual-baseline \
-	image up down e2e-up e2e-down \
+	image up down e2e-up e2e-down security deny audit hadolint actionlint \
 	php-up php-prerelease php-test php-e2e php-e2e-local-open php-e2e-local-run php-cmd php-stop php-cache \
 	php-clean php-upload-static
 
@@ -23,6 +27,28 @@ frontend-check: frontend/node_modules/.package-lock.json
 	cd frontend && npm run typecheck
 	cd frontend && npm run lint
 	cd frontend && npm test
+
+## security: the checks of the CI job `security` (needs network and docker; not part of `check`)
+security: deny audit hadolint actionlint
+
+## deny: advisories, bans, licenses and sources of the Rust dependencies (deny.toml). Needs cargo-deny:
+## cargo install cargo-deny --locked
+deny:
+	$(CARGO) deny check
+
+## audit: known vulnerabilities (high and critical) in the frontend and e2e npm lock files
+audit:
+	cd frontend && npm audit --audit-level=high
+	cd e2e && npm audit --audit-level=high
+
+## hadolint: lint the production and mock Discord Dockerfiles
+hadolint:
+	docker run --rm -i $(HADOLINT_IMAGE) < Dockerfile
+	docker run --rm -i $(HADOLINT_IMAGE) < e2e/mock-discord/Dockerfile
+
+## actionlint: lint the GitHub Actions workflows (the image bundles shellcheck for `run:` scripts)
+actionlint:
+	docker run --rm -v "$(CURDIR):/repo:ro" -w /repo $(ACTIONLINT_IMAGE)
 
 fmt:
 	$(CARGO) fmt

@@ -1,13 +1,28 @@
-name: Docker
+# CI for the Rust rewrite (design §13). Every pull request and push runs the checks; only a push to master
+# (image :master) or a v* tag (image :vX.Y.Z) publishes to ghcr.io, and it publishes the exact image that the
+# Trivy scan and the e2e/visual suite tested.
+# Third-party actions are pinned to a full commit SHA (version in the comment); dependabot bumps them.
+name: CI
 
 on:
+  pull_request:
   push:
     branches: [ master ]
     tags: [ 'v*' ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  # Image tag inside the workflow; docker-compose.e2e.yml runs the app from this tag.
+  E2E_IMAGE: kozak-in:e2e
+  NODE_VERSION: '24'
 
 jobs:
   # Prediction job
@@ -21,54 +36,131 @@ jobs:
       - name : Run horoskopy
         run : horoskopycli panna
 
-  # Test job
-  test:
+  rust:
     runs-on: ubuntu-latest
-    needs: prediction
-    container:
-      image: php:8.5.13-cli
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Install dependencies and prepare environment
-        run: |
-          apt-get update && apt-get install -y zlib1g-dev git libzip-dev unzip libicu-dev
-          docker-php-ext-configure intl && docker-php-ext-install intl
-          php -r "copy('https://getcomposer.org/installer', 'composer-setup.php');"
-          php composer-setup.php --install-dir=/bin --filename=composer
-          composer install
-          mkdir -p temp/cache temp/sessions temp/data log
-      - name: Run unit tests
-        run: php vendor/bin/tester -c tests/unit/php.ini tests/unit/
-      - name: Run PHPStan
-        run: php vendor/bin/phpstan analyse -c phpstan.neon --memory-limit=256M -l max app
-  # Build job
-  build:
-    runs-on: ubuntu-latest
-    needs: test
-    permissions:
-      contents: read
-      packages: write
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # Login against a Docker registry except on PR
-      # https://github.com/docker/login-action
-      - name: Log into registry ${{ env.REGISTRY }}
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
-      # Extract metadata (tags, labels) for Docker
-      # https://github.com/docker/metadata-action
+      # rustup on the runner installs the channel, components and target from rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup show
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # The bundle is embedded in the binary (rust-embed), the tests check that it is served.
+      - name: Build the frontend bundle
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: cargo fmt
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: cargo test
+        run: cargo test --locked
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: npm ci
+        run: npm ci --no-audit --no-fund
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+  # The same tools as `make security` locally (Makefile targets deny, audit, hadolint, actionlint).
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # cargo deny reads the dependency graph through `cargo metadata`.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: cargo-deny@0.22.3
+
+      - name: cargo deny check
+        run: make deny
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: npm audit (frontend, e2e)
+        run: make audit
+
+      - name: hadolint
+        run: make hadolint
+
+      - name: actionlint
+        run: make actionlint
+
+  image:
+    runs-on: ubuntu-latest
+    outputs:
+      tags: ${{ steps.meta.outputs.tags }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Computed here so the version label baked into the image matches the tag `publish` pushes it under.
       - name: Extract Docker metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           # master → :master (as before); tag vX.Y.Z → :vX.Y.Z, the only tags botel deploys.
@@ -76,12 +168,123 @@ jobs:
             type=ref,event=branch
             type=semver,pattern=v{{version}}
 
-      # Build and push Docker image with Buildx (don't push on PR)
-      # https://github.com/docker/build-push-action
-      - name: Build and push Docker image
-        uses: docker/build-push-action@v6
+      # No push: the image leaves this job only as an artifact, `publish` pushes those very bits. The OCI labels
+      # come from the Dockerfile (VERSION/REVISION build args). Attestations are off because the docker exporter
+      # cannot carry them.
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          push: false
+          tags: ${{ env.E2E_IMAGE }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version || 'ci' }}
+            REVISION=${{ github.sha }}
+          outputs: type=docker,dest=${{ runner.temp }}/kozak-in.tar
+          provenance: false
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trivy scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: ${{ runner.temp }}/kozak-in.tar
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Upload the image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/kozak-in.tar
+          if-no-files-found: error
+          retention-days: 3
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: image
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}
+
+      - name: Load the image
+        run: docker load --input "${RUNNER_TEMP}/kozak-in.tar"
+
+      # Only the mock Discord is built here; the app runs from the tested image (--no-build).
+      - name: Start the e2e stack
+        run: |
+          docker compose -f docker-compose.e2e.yml build mock-discord
+          docker compose -f docker-compose.e2e.yml up -d --wait --no-build
+
+      # Functional and visual (@visual) tests in the pinned Playwright image.
+      - name: Playwright
+        env:
+          BASE_URL: http://localhost:8080
+        run: ./e2e/run.sh
+
+      - name: Stack logs
+        if: failure()
+        run: docker compose -f docker-compose.e2e.yml logs --no-color
+
+      - name: Upload the Playwright report and diffs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop the e2e stack
+        if: always()
+        run: docker compose -f docker-compose.e2e.yml down
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: [ prediction, rust, frontend, security, image, e2e ]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download the image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: ${{ runner.temp }}
+
+      - name: Load the image
+        run: docker load --input "${RUNNER_TEMP}/kozak-in.tar"
+
+      - name: Log into registry ${{ env.REGISTRY }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the tested image
+        env:
+          TAGS: ${{ needs.image.outputs.tags }}
+        run: |
+          if [ -z "$TAGS" ]; then
+            echo "::error::docker/metadata-action produced no tags for ${GITHUB_REF}"
+            exit 1
+          fi
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            docker tag "$E2E_IMAGE" "$tag"
+            docker push "$tag"
+          done <<< "$TAGS"

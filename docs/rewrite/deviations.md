@@ -298,3 +298,24 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
     baselines pixel for pixel (a run with `maxDiffPixels: 0` passed).
 - **Why:** the visual suite has to be deterministic without the internet and is the proof that the look did not
   change; the paragraph height is the only layout effect of the masked formula.
+
+## 2026-12-12 — §13 CI details (task Rewrite 19)
+
+- **What:**
+  - `publish` does not rebuild: it loads the `image` artifact (the bits Trivy and the e2e/visual suite tested),
+    retags it with the docker/metadata-action tags computed in `image` (`:master`, `:vX.Y.Z`, same rules as the PHP
+    workflow) and `docker push`es them. The images therefore carry no buildx provenance/SBOM attestations (the docker
+    exporter cannot hold them); the PHP workflow's build-push-action attached provenance by default.
+  - OCI labels come from the Dockerfile (`VERSION` = the metadata version, `REVISION` = the commit), not from
+    docker/metadata-action, so the title stays `kozak-in` instead of the repository name.
+  - The `rust` job builds the frontend bundle before cargo (the binary embeds it and the tests check it is served),
+    like `make check`. The toolchain comes from `rust-toolchain.toml` via the runner's `rustup toolchain install`
+    instead of a third-party action.
+  - The `security` job runs the new Makefile targets (`make deny`, `audit`, `hadolint`, `actionlint`; `make security`
+    runs all four), so local and CI checks are the same commands. hadolint and actionlint run from images pinned by
+    digest in the Makefile; cargo-deny is installed with taiki-e/install-action at a pinned version. hadolint also
+    checks `e2e/mock-discord/Dockerfile`.
+  - `deny.toml` keeps the agreed license allowlist even where no crate uses an entry today
+    (`unused-allowed-license = "allow"`); no license had to be added.
+- **Why:** publish exactly what was tested, keep one source of truth for the security checks, and avoid extra
+  third-party actions where the runner already has the tool.
