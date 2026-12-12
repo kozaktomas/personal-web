@@ -1,5 +1,9 @@
 # kozak.in rewrite — binding design contract
 
+> **Historical contract of the rewrite; current truth is the code + `doc/`.** This file records what the PHP → Rust
+> rewrite (December 2026) set out to build. Later changes update the code and `doc/`, not this file; differences
+> decided during the rewrite are in `docs/rewrite/deviations.md`.
+
 Status: binding for every task of the PHP → Rust rewrite (branch `rust-rewrite`, 2026-12-10). When a task spec and
 this file disagree, this file wins unless the spec says it deliberately overrides a section. If you must deviate
 (a crate API changed, a version does not exist), do the closest equivalent, write the deviation into

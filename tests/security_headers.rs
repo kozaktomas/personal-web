@@ -136,6 +136,40 @@ async fn healthz_has_security_headers() {
     assert!(!response.headers().contains_key(header::CACHE_CONTROL));
 }
 
+/// Every route of `routes::router`, one request each, with the expected status. A new route gets a line here
+/// (doc/recipes.md); the test below then proves the global middleware covers it.
+const ROUTES: &[(Method, &str, StatusCode)] = &[
+    (Method::GET, "/", StatusCode::OK),
+    (Method::GET, "/resume", StatusCode::OK),
+    (Method::GET, "/contact", StatusCode::OK),
+    (Method::POST, "/contact", StatusCode::SEE_OTHER),
+    // No Content-Type: the contact API answers 415 before reading the body.
+    (
+        Method::POST,
+        "/api/v1/contact",
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+    ),
+    (Method::GET, "/my-setup", StatusCode::OK),
+    (Method::GET, "/talks", StatusCode::OK),
+    (Method::GET, "/speeches", StatusCode::MOVED_PERMANENTLY),
+    (Method::GET, "/resume/", StatusCode::MOVED_PERMANENTLY),
+    (Method::GET, "/sitemap.xml", StatusCode::OK),
+    (Method::GET, "/robots.txt", StatusCode::OK),
+    (Method::GET, "/healthz", StatusCode::OK),
+    (Method::GET, "/assets/css/main.css", StatusCode::OK),
+    (Method::GET, "/files/bp.pdf", StatusCode::OK),
+    (Method::GET, "/favicon.ico", StatusCode::OK),
+];
+
+#[tokio::test]
+async fn every_route_has_security_headers() {
+    for (method, uri, status) in ROUTES {
+        let response = send(build_app(test_state()), request(method.clone(), uri)).await;
+        assert_eq!(response.status(), *status, "{method} {uri}");
+        assert_security_headers(&response);
+    }
+}
+
 #[tokio::test]
 async fn not_found_has_security_headers() {
     let response = send(build_app(test_state()), request(Method::GET, "/nope")).await;
