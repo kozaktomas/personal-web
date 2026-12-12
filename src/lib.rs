@@ -11,6 +11,7 @@ pub mod content;
 pub mod domain;
 pub mod error;
 pub mod middleware;
+pub mod notify;
 pub mod routes;
 pub mod state;
 pub mod telemetry;

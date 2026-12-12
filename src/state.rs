@@ -7,6 +7,7 @@ use crate::clock::{Clock, SystemClock};
 use crate::config::Config;
 use crate::content::Content;
 use crate::domain::token::CaptchaSigner;
+use crate::notify::{self, Notifier};
 
 /// State shared by all requests. Cheap to clone (everything is behind `Arc`).
 #[derive(Clone)]
@@ -19,6 +20,9 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     /// Issues and verifies captcha tokens (keyed with `CAPTCHA_SECRET`, with its replay cache, on `clock`).
     pub captcha: Arc<CaptchaSigner>,
+    /// Delivers contact messages: Discord when `DISCORD_WEBHOOK_URL` is set, else the log notifier
+    /// ([`notify::from_config`]); tests inject `CapturingNotifier` with [`AppState::with_notifier`].
+    pub notifier: Arc<dyn Notifier>,
 }
 
 impl AppState {
@@ -30,23 +34,35 @@ impl AppState {
             config.captcha_secret.expose(),
             Arc::clone(&clock),
         ));
+        let notifier = notify::from_config(&config, Arc::clone(&clock));
         Self {
             config: Arc::new(config),
             content: Arc::new(content),
             clock,
             captcha,
+            notifier,
         }
     }
 
     /// Replaces the clock (tests use [`crate::clock::FixedClock`]). The captcha signer is rebuilt on the new clock
-    /// (with an empty replay cache), so token expiry follows the same time as everything else.
+    /// (with an empty replay cache), so token expiry follows the same time as everything else. The notifier is
+    /// rebuilt from the configuration on the new clock too (Discord timestamps), which replaces one set with
+    /// [`AppState::with_notifier`] — call `with_notifier` after `with_clock`.
     #[must_use]
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.captcha = Arc::new(CaptchaSigner::new(
             self.config.captcha_secret.expose(),
             Arc::clone(&clock),
         ));
+        self.notifier = notify::from_config(&self.config, Arc::clone(&clock));
         self.clock = clock;
+        self
+    }
+
+    /// Replaces the notifier (tests use `CapturingNotifier`, feature `test-util`).
+    #[must_use]
+    pub fn with_notifier(mut self, notifier: Arc<dyn Notifier>) -> Self {
+        self.notifier = notifier;
         self
     }
 }
@@ -58,6 +74,7 @@ impl fmt::Debug for AppState {
             .field("content", &self.content)
             .field("clock", &format_args!("{}", self.clock.now()))
             .field("captcha", &self.captcha)
+            .field("notifier", &self.notifier.name())
             .finish()
     }
 }

@@ -15,6 +15,11 @@ path = "src/lib.rs"
 name = "kozak-in"
 path = "src/main.rs"
 
+[features]
+# `CapturingNotifier` (src/notify/capture.rs) for the integration tests; enabled for `tests/` through the
+# dev-dependency on this crate below, never in a release build.
+test-util = []
+
 [dependencies]
 askama = "0.16.1"
 axum = "0.8"
@@ -23,6 +28,7 @@ hmac = "0.13.0"
 jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
 mime_guess = "2"
 rand = "0.10.5"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 rust-embed = { version = "8", features = ["include-exclude"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11.3"
@@ -35,10 +41,14 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 [dev-dependencies]
+# The crate itself with `test-util`, so integration tests see the test helpers without `--features`.
+kozak-in = { path = ".", features = ["test-util"] }
 http-body-util = "0.1"
 scraper = "0.29.0"
+serde_json = "1.0.157"
 tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }
 tower = { version = "0.5", features = ["util"] }
+wiremock = "0.6"
 
 [lints.rust]
 unsafe_code = "forbid"

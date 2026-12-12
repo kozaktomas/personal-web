@@ -106,3 +106,30 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
   sized. The listed fonts ship with macOS, Windows and common Linux desktops and give the large display-style ∫;
   the formula is roughly MathJax's size (1.175 × body text, 1em vertical margin), a few pixels taller depending on
   the font. A self-hosted math font would add ~0.5 MB for one formula.
+
+## 2026-12-12 — §4/§8.5 `reqwest` 0.13 with feature `rustls` instead of `rustls-tls` (task Rewrite 11)
+
+- **What:** `reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }`. reqwest 0.13
+  renamed the TLS features; `rustls` is rustls with the `aws-lc-rs` provider and `rustls-platform-verifier`
+  (system CA store). `serde_json` is only a dev-dependency (payloads are serde structs, tests parse them).
+- **Why:** `rustls-tls` no longer exists in 0.13. Consequence for the Docker task: the runtime image needs CA
+  certificates (distroless `cc`/`static` ship them) and the builder a C compiler for `aws-lc-sys`.
+
+## 2026-12-12 — §8.5 Discord text: trailing whitespace trimmed, blank chunks dropped (task Rewrite 11)
+
+- **What:** the formatted text is `trim_end`ed before splitting, and a chunk consisting of whitespace only is not
+  sent. Otherwise the concatenation of the chunks equals the formatted text.
+- **Why:** Discord rejects a message that is blank after trimming (HTTP 400), so a body ending in many newlines
+  would fail on its last chunk although the message itself arrived.
+
+## 2026-12-12 — §2 `AppState` notifier wiring (task Rewrite 11)
+
+- **What:** `AppState::new` stays infallible: `notify::from_config` picks Discord or the log notifier; if the
+  Discord HTTP client cannot be built (only a TLS backend init failure), the error is logged and an internal
+  "unavailable" notifier fails every message (→ the 502 form error) instead of aborting startup.
+  `AppState::with_clock` also rebuilds the notifier on the new clock (Discord timestamps), so tests call
+  `with_notifier` after `with_clock`. `Notifier::notify` returns a boxed `Send` future (dyn-compatible, no
+  `async-trait` dependency). `CapturingNotifier` sits behind the cargo feature `test-util`, enabled for `tests/`
+  by a dev-dependency of the crate on itself.
+- **Why:** keeps every existing `AppState::new` call site and the design's `Arc<dyn Notifier>` without a new
+  dependency; a failing client build is practically impossible and still surfaces in logs and to the visitor.
