@@ -1,6 +1,6 @@
 /**
  * The contact form (design §7, §10): validates in the browser like the server, submits JSON to the API and shows
- * errors or the success message in the PHP site's markup. After every rejected submission (422/502) the challenge
+ * errors or the success message in the original site's markup. After every rejected submission (422/502) the challenge
  * is replaced by the fresh one from the response, because the old token is spent.
  */
 import type { Cleanup } from '../collapse';

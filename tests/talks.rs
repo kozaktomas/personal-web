@@ -140,10 +140,7 @@ async fn talks_content_matches_production_byte_for_byte() {
         let start = html.find(r#"<div class="col-md-8">"#).unwrap();
         let end = html.find(r#"<div class="col-md-4"#).unwrap();
         let normalized = html[start..end]
-            .replace(
-                "https://static.kozak.in/static/kozak-in/public/",
-                "/assets/",
-            )
+            .replace(common::REFERENCE_ASSET_BASE, "/assets/")
             .replace(NOCOOKIE, "https://www.youtube.com/embed/")
             .replace(r#" loading="lazy""#, "")
             .replace(r#" referrerpolicy="strict-origin-when-cross-origin""#, "");

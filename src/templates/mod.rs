@@ -12,7 +12,7 @@
 //!   The template module that declares a template struct must have `filters` in scope
 //!   (`use crate::templates::filters;`). A unit test checks that every `"…"|asset` literal in `templates/` names
 //!   an embedded file.
-//! - [`render`] renders and then strips the `<body>` whitespace the way production's Latte `{block|strip}` does
+//! - [`render`] renders and then strips the `<body>` whitespace the way production's `{block|strip}` did
 //!   ([`minify`]), so templates stay indented while the served markup matches production.
 //! - Templates contain no inline `<script>`, no `style=` and no `on*=` attributes (design §8.1).
 

@@ -592,10 +592,10 @@ fn has_event_handler_attribute(lower: &str) -> bool {
     })
 }
 
-/// URL-safe id of a name, like Nette's `Strings::webalize`: lowercase ASCII letters and digits are kept, every
+/// URL-safe id of a name, like the original site's `|webalize` filter: lowercase ASCII letters and digits are kept, every
 /// run of other characters becomes one `-`, and leading/trailing `-` are trimmed. "CI/CD" → `ci-cd`.
 ///
-/// Nette first transliterates non-ASCII letters (`é` → `e`); the skill names are plain ASCII, so that step is
+/// The original first transliterates non-ASCII letters (`é` → `e`); the skill names are plain ASCII, so that step is
 /// left out and non-ASCII characters act as separators.
 #[must_use]
 pub fn webalize(name: &str) -> String {
@@ -621,7 +621,7 @@ mod tests {
 
     use super::*;
 
-    /// Panel ids of the 21 skills as rendered by Nette's `|webalize` on production
+    /// Panel ids of the 21 skills as rendered by `|webalize` on production
     /// (`docs/rewrite/reference/resume.html`), in display order.
     const PRODUCTION_SKILL_IDS: [&str; 21] = [
         "software-development",
@@ -691,7 +691,7 @@ mod tests {
     }
 
     #[test]
-    fn webalize_matches_nette_for_every_skill() {
+    fn webalize_matches_production_for_every_skill() {
         let content = Content::load().unwrap();
         let ids: Vec<String> = content.skills.iter().map(Skill::id).collect();
         assert_eq!(ids, PRODUCTION_SKILL_IDS);

@@ -1,4 +1,4 @@
-//! Tomáš's age and years of experience, shown in the sidebar of every page (port of `AgeCalculator.php`).
+//! Tomáš's age and years of experience, shown in the sidebar of every page (port of the original site's age calculator).
 
 use jiff::civil::{Date, date};
 
@@ -44,7 +44,7 @@ mod tests {
 
     #[test]
     fn age_on_known_dates() {
-        // The first three come from the PHP tests (tests/unit/AgeCalculatorTests.phpt).
+        // The first three come from the original site's unit tests (git history at 29c0a25).
         assert_eq!(age_on(date(2001, 5, 1)), 10);
         assert_eq!(age_on(date(2011, 5, 1)), 20);
         assert_eq!(age_on(date(2021, 1, 1)), 29);

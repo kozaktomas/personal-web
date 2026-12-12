@@ -1,6 +1,6 @@
 //! Discord webhook notifier (design §8.5).
 //!
-//! Same message as the PHP `Mailer` (facts.md §Discord), made safe:
+//! Same message as the original site's mailer (facts.md §Discord), made safe:
 //! - `allowed_mentions: {"parse": []}` so `@everyone`, `@here`, user and role mentions stay plain text;
 //! - control characters stripped (all of them from name/email, ASCII ones except `\n` from the body, `\r\n` → `\n`),
 //!   so a name cannot add lines to the header;
@@ -247,7 +247,7 @@ mod tests {
     }
 
     #[test]
-    fn formats_like_the_php_mailer_in_prague_time() {
+    fn formats_like_the_original_mailer_in_prague_time() {
         let text = format_message(
             &message("Jan", "jan@example.com", "Hello there"),
             &clock("2026-12-10T14:05:00Z"),

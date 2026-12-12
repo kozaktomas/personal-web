@@ -1,4 +1,4 @@
-//! The integral captcha (design §8.4, facts.md §Captcha): the same 99 challenges as the PHP site and an exact
+//! The integral captcha (design §8.4, facts.md §Captcha): the same 99 challenges as the original site and an exact
 //! integer solver.
 //!
 //! A challenge is the definite integral ∫ from `lower` to `upper` of (`d3`·x³ + `d0`) dx. Every table entry has an
@@ -26,10 +26,10 @@ const LOWER: u16 = 2;
 /// Upper integration limit of every table entry.
 const UPPER: u16 = 4;
 
-/// `(d0, inclusive range of d3)` groups, in the order of the PHP table `CaptchaService::$precoputed`.
+/// `(d0, inclusive range of d3)` groups, in the order of the original site's table (facts.md §Captcha).
 const GROUPS: [(u16, u16, u16); 3] = [(2, 2, 64), (3, 2, 34), (4, 2, 4)];
 
-/// The 99 challenges of the PHP site, in the PHP order.
+/// The 99 challenges of the original site, in its order.
 static TABLE: LazyLock<Vec<Challenge>> = LazyLock::new(|| {
     GROUPS
         .iter()
@@ -44,7 +44,7 @@ static TABLE: LazyLock<Vec<Challenge>> = LazyLock::new(|| {
         .collect()
 });
 
-/// All challenges a token may carry (the PHP table, 99 entries).
+/// All challenges a token may carry (the original table, 99 entries).
 #[must_use]
 pub fn table() -> &'static [Challenge] {
     &TABLE
@@ -91,9 +91,9 @@ mod tests {
 
     use super::*;
 
-    /// `(d0, d3)` of every row of `app/Model/CaptchaService.php` (`$precoputed`, rows `[d0, d3, upper, lower]`),
-    /// in the PHP order.
-    const PHP_TABLE: [(u16, u16); 99] = [
+    /// `(d0, d3)` of every row of the original site's challenge table (rows `[d0, d3, upper, lower]`, git history at
+    /// 29c0a25), in its order.
+    const ORIGINAL_TABLE: [(u16, u16); 99] = [
         (2, 2),
         (2, 3),
         (2, 4),
@@ -205,8 +205,8 @@ mod tests {
     }
 
     #[test]
-    fn table_equals_the_php_table() {
-        let expected: Vec<Challenge> = PHP_TABLE
+    fn table_equals_the_original_table() {
+        let expected: Vec<Challenge> = ORIGINAL_TABLE
             .iter()
             .map(|&(d0, d3)| challenge(d3, d0))
             .collect();
@@ -222,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn solve_matches_the_php_tests() {
+    fn solve_matches_the_original_tests() {
         assert_eq!(solve(&challenge(31, 3)), 1866);
         assert_eq!(solve(&challenge(60, 2)), 3604);
         assert_eq!(solve(&challenge(32, 3)), 1926);

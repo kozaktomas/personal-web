@@ -1,5 +1,5 @@
 /**
- * DOM output of the contact form with the markup and texts of the PHP site (docs/rewrite/facts.md "Contact form
+ * DOM output of the contact form with the markup and texts of the original site (docs/rewrite/facts.md "Contact form
  * today"). Everything is built with DOM APIs and `textContent`; nothing is parsed from HTML strings (design §10).
  */
 import type { Captcha } from './api';
@@ -40,7 +40,7 @@ export function clearErrors(messages: HTMLElement): void {
 }
 
 /**
- * Fills `success` with the PHP site's flash message and shows it:
+ * Fills `success` with the original site's flash message and shows it:
  * `<div class="col-md-12"><div class="inside-sec"><div id="contact_message" class="success-msg"><i class="fa
  * fa-paper-plane-o"></i> {msg}</div></div></div>`.
  */

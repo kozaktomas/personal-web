@@ -1,5 +1,5 @@
 # Local development: the production image with APP_ENV=development (random captcha secret, contact messages only
-# logged). `make up` / `make down`. The legacy PHP stack is in docker-compose.php.yml.
+# logged). `make up` / `make down`.
 services:
   app:
     build:

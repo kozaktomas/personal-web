@@ -1,5 +1,5 @@
 # Professional Experience, newest first, on /resume (design §2 content/).
-# Extracted verbatim from the PHP templates (production HTML after Latte |strip). *_html fields are
+# Extracted verbatim from the production HTML of the original site. *_html fields are
 # inserted unescaped: keep them valid HTML, external links https:// only. Paths are relative to assets/.
 
 [[job]]

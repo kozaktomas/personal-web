@@ -319,3 +319,26 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
     (`unused-allowed-license = "allow"`); no license had to be added.
 - **Why:** publish exactly what was tested, keep one source of truth for the security checks, and avoid extra
   third-party actions where the runner already has the tool.
+
+## 2026-12-12 — Removal of the PHP implementation (task Rewrite 20)
+
+- **What:**
+  - The spec's grep (`php|nette|latte|composer|static\.kozak\.in|LIVE_TOKEN|cypress|basePath`) still hits outside
+    `docs/rewrite/` and `docs/specs/`, on purpose, in three groups:
+    1. CV content and the tests that check it: the talk titles and texts (`content/talks.toml`), the skills
+       "PHP" and "Cypress" (`content/skills.toml`), the job title "PHP Developer", the keywords meta tag in
+       `templates/base.html` / `templates/error.html`, the skill panel id `php` in the Rust and frontend tests.
+       These are the site's texts, not references to the old implementation.
+    2. `src/templates/minify.rs` names Latte's `WhitespaceMinifier` (and its source file) as the origin of the
+       ported algorithm. That is attribution of third-party code, which should stay with the port.
+    3. `tests/common/mod.rs` `REFERENCE_ASSET_BASE` (`static.kozak.in`): the archived production HTML in
+       `docs/rewrite/reference/` links its assets there, and the tests normalize it. The four copies of the URL
+       in `tests/{content,pages,resume,talks}.rs` became this one constant.
+  - Everything else was reworded: comments that named deleted files (`app/…`, `tests/unit/…`, `tests/e2e/…`) now
+    point to the "original site" and git history at `29c0a25`; identifiers and test names with `php`/`nette`/`latte`
+    were renamed (`ORIGINAL_TABLE`, `webalize_matches_production_for_every_skill`, …); the stripped-header tests use
+    `x-powered-by: Express` instead of `PHP/8.5`.
+  - `make help` is the first target, so a bare `make` prints the target list instead of running `check`.
+  - The README (still with the old GitLab pipeline badge) now describes the Rust project and its make targets.
+- **Why:** the spec asks for no dangling references to the PHP code; the remaining hits are content, attribution
+  and test fixtures that are correct after the removal.

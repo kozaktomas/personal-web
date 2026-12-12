@@ -1,5 +1,5 @@
-# Skills on /resume (design §2 content/). Extracted verbatim from the PHP templates (production HTML after
-# Latte |strip). The panel id is webalize(name) and must stay unique; description_html is inserted unescaped.
+# Skills on /resume (design §2 content/). Extracted verbatim from the production HTML of the original
+# site. The panel id is webalize(name) and must stay unique; description_html is inserted unescaped.
 # gif: an absolute https:// URL (hotlinked) or a path relative to assets/.
 
 # Tag cloud "Other technologies / techniques / buzzwords".

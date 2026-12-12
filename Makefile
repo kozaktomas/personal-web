@@ -6,9 +6,12 @@ HADOLINT_IMAGE ?= hadolint/hadolint:v2.16.1@sha256:e34c5043282e5d76212d5aff8e0cf
 ACTIONLINT_IMAGE ?= rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
 
 .PHONY: check frontend frontend-check fmt fmt-check lint test run build e2e visual visual-baseline \
-	image up down e2e-up e2e-down security deny audit hadolint actionlint \
-	php-up php-prerelease php-test php-e2e php-e2e-local-open php-e2e-local-run php-cmd php-stop php-cache \
-	php-clean php-upload-static
+	image up down e2e-up e2e-down security deny audit hadolint actionlint help
+
+## help: list the targets with a one-line description
+help:
+	@grep -E '^## [a-z0-9/-]+:' $(MAKEFILE_LIST) | sed -e 's/^## //' \
+		| awk '{ i = index($$0, ": "); printf "  %-22s %s\n", substr($$0, 1, i - 1), substr($$0, i + 2) }'
 
 ## check: everything CI checks; the frontend is built first so the bundle is embedded in the binary under test
 check: frontend frontend-check fmt-check lint test
@@ -31,8 +34,8 @@ frontend-check: frontend/node_modules/.package-lock.json
 ## security: the checks of the CI job `security` (needs network and docker; not part of `check`)
 security: deny audit hadolint actionlint
 
-## deny: advisories, bans, licenses and sources of the Rust dependencies (deny.toml). Needs cargo-deny:
-## cargo install cargo-deny --locked
+## deny: advisories, bans, licenses and sources of the Rust dependencies (deny.toml)
+# Needs cargo-deny: cargo install cargo-deny --locked
 deny:
 	$(CARGO) deny check
 
@@ -50,21 +53,27 @@ hadolint:
 actionlint:
 	docker run --rm -v "$(CURDIR):/repo:ro" -w /repo $(ACTIONLINT_IMAGE)
 
+## fmt: format the Rust code in place
 fmt:
 	$(CARGO) fmt
 
+## fmt-check: fail when the Rust code is not formatted
 fmt-check:
 	$(CARGO) fmt --check
 
+## lint: clippy on all targets, warnings are errors
 lint:
 	$(CARGO) clippy --all-targets --locked -- -D warnings
 
+## test: the Rust unit and integration tests
 test:
 	$(CARGO) test --locked
 
+## run: the app with APP_ENV=development from the working tree (cargo run)
 run: frontend
 	APP_ENV=development RUST_LOG=debug $(CARGO) run
 
+## build: the release binary target/release/kozak-in
 build: frontend
 	$(CARGO) build --release --locked
 
@@ -95,63 +104,14 @@ e2e:
 		|| status=$$?; \
 	$(MAKE) --no-print-directory e2e-down; exit $$status
 
-## visual: visual regression (@visual) against the PHP production baselines in e2e/tests/__screenshots__ (design.md
-## §11.5). Same stack and teardown as `e2e`; never update the baselines to make it pass.
+## visual: visual regression (@visual) against the production baselines in e2e/tests/__screenshots__
+## (design.md §11.5). Same stack and teardown as `e2e`; never update the baselines to make it pass.
 visual:
 	@status=0; \
 	$(MAKE) --no-print-directory e2e-up && BASE_URL=http://localhost:8080 ./e2e/run.sh --grep @visual \
 		|| status=$$?; \
 	$(MAKE) --no-print-directory e2e-down; exit $$status
 
-## visual-baseline: (re)capture the screenshots from the PHP production site
+## visual-baseline: (re)capture the baseline screenshots from the production site https://kozak.in
 visual-baseline:
 	BASE_URL=https://kozak.in ./e2e/run.sh tests/visual.spec.ts --update-snapshots
-
-# Legacy PHP app (removed by the "Remove PHP" rewrite task).
-php-up:
-	touch .env
-	mkdir -p temp/cache
-	mkdir -p temp/sessions
-	mkdir -p log
-	podman compose -f docker-compose.php.yml up -d php lb
-	podman compose -f docker-compose.php.yml exec php composer install
-	@echo "App is running on http://localhost:8081"
-
-php-prerelease: php-test php-e2e php-upload-static
-
-php-test:
-	podman compose -f docker-compose.php.yml exec php php vendor/bin/tester -c tests/unit/php.ini tests/unit/
-	podman compose -f docker-compose.php.yml exec php php vendor/bin/phpstan analyse -c phpstan.neon --memory-limit=256M -l max app
-
-php-e2e:
-	@echo "Running E2E tests"
-	podman compose -f docker-compose.php.yml run e2e
-
-php-e2e-local-open:
-	@echo "npm needs to be installed"
-	npm install --prefix tests/e2e
-	node tests/e2e/node_modules/.bin/cypress open --env APP_BASE_URL=http://localhost:8081 -P tests/e2e/
-
-php-e2e-local-run:
-	@echo "npm needs to be installed"
-	npm install --prefix tests/e2e
-	node tests/e2e/node_modules/.bin/cypress run --env APP_BASE_URL=http://localhost:8081 -P tests/e2e/
-
-php-cmd:
-	podman compose -f docker-compose.php.yml up -d
-	podman compose -f docker-compose.php.yml exec php bash
-
-php-stop:
-	podman compose -f docker-compose.php.yml stop
-
-php-cache:
-	podman compose -f docker-compose.php.yml exec php rm -rf temp/*
-	podman compose -f docker-compose.php.yml exec php rm -rf log/*
-	podman compose -f docker-compose.php.yml exec php mkdir -p temp/sessions
-	podman compose -f docker-compose.php.yml exec php mkdir -p log
-
-php-clean: php-cache
-	podman compose -f docker-compose.php.yml down
-
-php-upload-static:
-	rsync -auvz assets/ root@prodvps:/root/apps/vps/static/static/kozak-in/public/

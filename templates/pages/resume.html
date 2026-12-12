@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Resumé{% endblock %}
-{#- Ported from app/templates/Homepage/resume.latte; the data comes from content/*.toml (crate::content).
+{#- Ported from the original site's resumé template; the data comes from content/*.toml (crate::content).
     Fields ending in _html are trusted HTML from the repository (validated at startup by Content::validate), so they
     are rendered with |safe; every other value is escaped. Logos and local GIFs go through the asset filter. -#}
 {% block content %}

@@ -138,14 +138,11 @@ async fn my_setup_outline_matches_production() {
 #[tokio::test]
 async fn home_body_matches_production_byte_for_byte() {
     // The rendered <body> equals production's once asset URLs are normalized and the dropped vendor scripts are
-    // removed (Latte `|strip` is ported 1:1, so even the whitespace matches).
+    // removed (the `|strip` minifier is ported 1:1, so even the whitespace matches).
     let normalize = |html: &str| {
         let body = &html[html.find("<body>").unwrap()..];
         let mut out = String::new();
-        let mut rest = body.replace(
-            "https://static.kozak.in/static/kozak-in/public/",
-            "/assets/",
-        );
+        let mut rest = body.replace(common::REFERENCE_ASSET_BASE, "/assets/");
         while let Some(start) = rest.find("<script") {
             let end = rest[start..].find("</script>").unwrap() + start + "</script>".len();
             out.push_str(&rest[..start]);

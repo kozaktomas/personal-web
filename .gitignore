@@ -1,11 +1,4 @@
-vendor/
-temp/
-cache/
-log/
 .env
-tests/e2e/node_modules
-tests/e2e/cypress/screenshots
-tests/e2e/cypress/videos
 /target
 frontend/node_modules/
 frontend/dist/*

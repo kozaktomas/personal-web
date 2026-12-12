@@ -84,7 +84,7 @@ fn test_app() -> Router {
         )
         .route(
             "/powered",
-            get(|| async { ([("server", "hyper"), ("x-powered-by", "PHP/8.5")], "x") }),
+            get(|| async { ([("server", "hyper"), ("x-powered-by", "Express")], "x") }),
         );
     apply_layers(router)
 }

@@ -2,5 +2,5 @@
 [general]
 dirs = ["templates"]
 # Keep the template whitespace as written: the rendered <body> is stripped afterwards exactly like production's
-# Latte {block|strip} (src/templates/minify.rs), and the <head> stays readable.
+# {block|strip} (src/templates/minify.rs), and the <head> stays readable.
 whitespace = "preserve"

@@ -1,6 +1,6 @@
 import { clickNav, expect, navLink, test } from './fixtures.js';
 
-// Navigation and page contents. Port of the old Cypress suite (tests/e2e/cypress/e2e/app.js) plus the active
+// Navigation and page contents. Port of the original site's end-to-end suite (git history at 29c0a25) plus the active
 // nav state and the mobile menu (design.md §6, §10, docs/rewrite/facts.md "Pages").
 
 const NAV = [

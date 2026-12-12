@@ -1,5 +1,5 @@
 //! HTML whitespace minifier: a port of Latte's `WhitespaceMinifier` (HTML mode, one-shot), the filter behind
-//! `{block|strip}` in the PHP layout.
+//! `{block|strip}` in the layout of the original site (git history at 29c0a25).
 //!
 //! Production wraps the whole `<body>` in `{block|strip}`, so the served markup has whitespace collapsed by these
 //! exact rules. Porting them lets the Askama templates stay indented and readable while the rendered body matches

@@ -7,7 +7,7 @@
 //! d3:u16 | d0:u16 | lower:u16 | upper:u16 | issued_at_unix:u64 | nonce:[u8;16]    (big-endian)
 //! ```
 //!
-//! and whose MAC is `HMAC-SHA256(secret, "kozak-in-captcha-v1" || payload)`. Unlike the PHP site, the client
+//! and whose MAC is `HMAC-SHA256(secret, "kozak-in-captcha-v1" || payload)`. Unlike the original site, the client
 //! cannot choose its own challenge. A token is valid from 3 s to 2 h after it was issued and only once: the
 //! nonce goes into an in-memory [`ReplayCache`] on the first verification that passes the MAC and time checks.
 //! The cache lives in the process, so a single replica is assumed.

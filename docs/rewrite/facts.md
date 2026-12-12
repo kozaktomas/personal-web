@@ -1,7 +1,9 @@
 # Facts about the PHP implementation (source of truth for the port)
 
+> **Since 2026-12-12 (Rewrite 20) the PHP code is only in git history at `29c0a25`** (`git show 29c0a25:<path>`);
+> the paths below no longer exist in the tree.
+
 Captured 2026-12-10 from `master` @ 29c0a25 and from production https://kozak.in (PHP image v1.0.1).
-The PHP code stays in the repo until the "Remove PHP" task; after that read it with `git show 29c0a25:<path>`.
 
 ## Where things live (PHP)
 

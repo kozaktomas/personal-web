@@ -261,7 +261,7 @@ async fn outline_matches_production() {
             "#contact_form_messages",
             "noscript",
             "#contact_success",
-            // Nette's `_token_`, `captchaSerialized`, `_do` vs our `captcha_token`.
+            // The original form's `_token_`, `captchaSerialized`, `_do` vs our `captcha_token`.
             "#contact_form_main > input[type=hidden]",
         ],
     );

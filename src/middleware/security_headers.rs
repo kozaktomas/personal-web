@@ -157,7 +157,7 @@ mod tests {
     fn server_identifying_headers_are_removed() {
         let mut headers = HeaderMap::new();
         headers.insert(header::SERVER, HeaderValue::from_static("hyper"));
-        headers.insert("x-powered-by", HeaderValue::from_static("PHP/8.5"));
+        headers.insert("x-powered-by", HeaderValue::from_static("Express"));
         apply(&mut headers, false);
         assert!(!headers.contains_key(header::SERVER));
         assert!(!headers.contains_key("x-powered-by"));

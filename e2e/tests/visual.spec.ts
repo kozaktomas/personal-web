@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures.js';
 
-// Visual regression against baselines captured from the PHP production site
+// Visual regression against baselines captured from the production site before the rewrite
 // (design.md §11.5). Baselines: `make visual-baseline`; compare: `make visual`. Tagged @visual: `make e2e` runs the
 // functional suite only (--grep-invert @visual), `make visual` only these.
 //
@@ -21,7 +21,7 @@ const PAGES = [
 
 /**
  * Regions whose content changes over time or comes from third parties. The selectors
- * exist in both the PHP and the Rust markup.
+ * exist in both the original and the Rust markup.
  */
 function dynamicRegions(page: Page): Locator[] {
   const infoRow = (label: string): Locator =>

@@ -1,6 +1,6 @@
-//! Field validation of the contact form (design §7): exact messages of the PHP site, all fields checked.
+//! Field validation of the contact form (design §7): exact messages of the original site, all fields checked.
 //!
-//! Like Nette Forms on the PHP site, each field reports at most one error — the first rule it fails, in the order
+//! Like the form library of the original site, each field reports at most one error — the first rule it fails, in the order
 //! of the table in design §7 — but every field is checked, so the visitor sees all problems at once.
 
 use serde::Serialize;

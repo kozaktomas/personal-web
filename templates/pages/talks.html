@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Talks{% endblock %}
-{#- Ported from app/templates/Homepage/talks.latte; the data comes from content/talks.toml (crate::content::Talk).
+{#- Ported from the original site's talks template; the data comes from content/talks.toml (crate::content::Talk).
     description_html is trusted HTML from the repository (validated at startup by Content::validate), hence |safe;
     every other value is escaped. YouTube embeds use youtube-nocookie.com (the only host in the CSP frame-src) and
-    gain title, loading="lazy" and referrerpolicy against the PHP markup. -#}
+    gain title, loading="lazy" and referrerpolicy against the original markup. -#}
 {% block content %}
 <div class="col-md-8">
     <div class="inside-sec">

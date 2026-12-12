@@ -66,7 +66,10 @@ pub async fn get_text(app: Router, uri: &str) -> (Response<Body>, String) {
     (response, String::from_utf8(body.to_vec()).unwrap())
 }
 
-/// A file of `docs/rewrite/reference/` (production HTML of the PHP site).
+/// Asset base URL in the reference HTML: the original site served its assets from a separate host.
+pub const REFERENCE_ASSET_BASE: &str = "https://static.kozak.in/static/kozak-in/public/";
+
+/// A file of `docs/rewrite/reference/` (production HTML of the original site).
 pub fn reference_html(name: &str) -> String {
     std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR"))
