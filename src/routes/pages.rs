@@ -1,4 +1,4 @@
-//! HTML pages (design §6): About me (`/`), Resumé (`/resume`), My setup (`/my-setup`) and the redirects `/speeches` → `/talks` and
+//! HTML pages (design §6): About me (`/`), Resumé (`/resume`), My setup (`/my-setup`), Talks (`/talks`) and the redirects `/speeches` → `/talks` and
 //! page path with a trailing slash → the path without it.
 
 use askama::Template;
@@ -37,6 +37,14 @@ struct MySetupPage {
     layout: Layout,
 }
 
+/// `templates/pages/talks.html`, rendered from [`Content`].
+#[derive(Debug, Template)]
+#[template(path = "pages/talks.html")]
+struct TalksPage<'a> {
+    layout: Layout,
+    content: &'a Content,
+}
+
 /// `GET /`: About me.
 ///
 /// # Errors
@@ -68,6 +76,18 @@ pub async fn resume(State(state): State<AppState>) -> Result<Html<String>, AppEr
 pub async fn my_setup(State(state): State<AppState>) -> Result<Html<String>, AppError> {
     templates::render(&MySetupPage {
         layout: Layout::new(Page::MySetup, state.clock.as_ref()),
+    })
+}
+
+/// `GET /talks`: Talks (from `content/talks.toml`).
+///
+/// # Errors
+///
+/// [`AppError::Internal`] when the template fails to render.
+pub async fn talks(State(state): State<AppState>) -> Result<Html<String>, AppError> {
+    templates::render(&TalksPage {
+        layout: Layout::new(Page::Talks, state.clock.as_ref()),
+        content: &state.content,
     })
 }
 

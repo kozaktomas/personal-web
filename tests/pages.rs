@@ -186,7 +186,7 @@ async fn my_setup_renders() {
 
 #[tokio::test]
 async fn pages_answer_head() {
-    for uri in ["/", "/resume", "/my-setup"] {
+    for uri in ["/", "/resume", "/my-setup", "/talks"] {
         let request = Request::builder()
             .method(Method::HEAD)
             .uri(uri)
@@ -317,7 +317,7 @@ async fn robots_txt_is_exact() {
 #[tokio::test]
 async fn every_asset_link_resolves() {
     let mut checked = 0;
-    for uri in ["/", "/resume", "/my-setup", "/nope"] {
+    for uri in ["/", "/resume", "/my-setup", "/talks", "/nope"] {
         let (_, body) = page(uri).await;
         let links = asset_links(&body);
         assert!(!links.is_empty(), "{uri} has no asset links");
@@ -338,7 +338,7 @@ async fn every_asset_link_resolves() {
 
 #[tokio::test]
 async fn pages_contain_no_inline_code() {
-    for uri in ["/", "/resume", "/my-setup", "/nope"] {
+    for uri in ["/", "/resume", "/my-setup", "/talks", "/nope"] {
         let (_, body) = page(uri).await;
         assert_no_inline_code(&body);
     }

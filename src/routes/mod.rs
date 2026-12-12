@@ -22,6 +22,7 @@ pub fn router(state: AppState) -> Router {
         .route("/", get(pages::home))
         .route("/resume", get(pages::resume))
         .route("/my-setup", get(pages::my_setup))
+        .route("/talks", get(pages::talks))
         .route("/speeches", get(pages::speeches))
         .route("/sitemap.xml", get(seo::sitemap))
         .route("/robots.txt", get(seo::robots))
