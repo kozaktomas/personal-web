@@ -50,8 +50,9 @@ pub fn build_app(state: AppState) -> Router {
 /// 4. compression (gzip/br for text-like types, [`middleware::compression`]; inside the access log so the log
 ///    records the handler's status, outside the inner layers so 408/413/500 bodies are covered too),
 /// 5. panic → 500 ([`error::panic_response`]),
-/// 6. body limit → 413,
-/// 7. timeout → 408 (innermost because `Timeout` needs a response body with `Default`, which the body-limit
+/// 6. JSON 413 for `/api/` ([`routes::contact::payload_too_large_json`], wraps the body limit),
+/// 7. body limit → 413,
+/// 8. timeout → 408 (innermost because `Timeout` needs a response body with `Default`, which the body-limit
 ///    response body does not implement; the order of these two does not change behaviour).
 pub fn apply_layers(router: Router) -> Router {
     router.layer(
@@ -67,6 +68,9 @@ pub fn apply_layers(router: Router) -> Router {
             ))
             .layer(middleware::compression::layer())
             .layer(CatchPanicLayer::custom(error::panic_response))
+            .layer(axum::middleware::from_fn(
+                routes::contact::payload_too_large_json,
+            ))
             .layer(RequestBodyLimitLayer::new(BODY_LIMIT_BYTES))
             .layer(TimeoutLayer::with_status_code(
                 StatusCode::REQUEST_TIMEOUT,

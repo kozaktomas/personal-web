@@ -9,7 +9,7 @@ pub mod seo;
 use axum::Router;
 use axum::http::{StatusCode, Uri};
 use axum::response::Response;
-use axum::routing::get;
+use axum::routing::{get, post};
 
 use crate::error::{api_not_found, error_page};
 use crate::state::AppState;
@@ -23,6 +23,7 @@ pub fn router(state: AppState) -> Router {
         .route("/", get(pages::home))
         .route("/resume", get(pages::resume))
         .route("/contact", get(contact::page).post(contact::form_post))
+        .route("/api/v1/contact", post(contact::api))
         .route("/my-setup", get(pages::my_setup))
         .route("/talks", get(pages::talks))
         .route("/speeches", get(pages::speeches))

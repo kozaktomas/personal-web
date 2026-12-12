@@ -133,3 +133,28 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
   by a dev-dependency of the crate on itself.
 - **Why:** keeps every existing `AppState::new` call site and the design's `Arc<dyn Notifier>` without a new
   dependency; a failing client build is practically impossible and still surfaces in logs and to the visitor.
+
+## 2026-12-12 — §7 contact API details the design leaves open (task Rewrite 12)
+
+- **What:**
+  - A `Content-Length` above 16 KiB is answered by the global `RequestBodyLimitLayer` before the handler runs,
+    so such a request gets `413` even when the content type or `Origin` is wrong (steps 2–3 are skipped). A
+    small middleware (`routes::contact::payload_too_large_json`) turns that plain-text 413 under `/api/` into the
+    same JSON the handler sends for a streamed body over the limit.
+  - `413` body: `{"status":"error","message":"Invalid form input data. Please try again."}` (§7 names no text).
+  - Missing body fields are treated as empty strings (then fail validation like empty input); unknown fields, a
+    non-object body (incl. a JSON array, which serde's struct visitor would otherwise accept), duplicate fields,
+    `null` or a non-string value → `400`.
+  - One error per field, the first rule it fails in the order of the §7 table (control characters first for
+    name/e-mail), like Nette Forms; all fields are checked.
+  - The captcha token is trimmed like the other fields; a field error does not consume the token (verification
+    only runs once all fields are valid).
+  - In development, `http://localhost` / `http://127.0.0.1` without a port are allowed too (a browser omits port 80).
+  - The log `result` adds `malformed` (413/400) and `rate_limited` (429, once the limiter exists) to the §7 list;
+    every line also carries `status`. Without connect info (tests) `client` is `unknown`.
+  - Rate limiting: `routes::contact::check_rate_limit` is the step-1 hook and always allows until the rate-limit
+    task implements it. Metrics for the honeypot are left to the metrics task (no metrics crate yet).
+  - `serde_json` moved from dev-dependencies to dependencies (listed in §4; the request body is parsed by hand
+    instead of axum's `Json` extractor so its rejection texts never leak).
+- **Why:** behaviour the design does not pin down, chosen to keep the error contract uniform (JSON only under
+  `/api/`) and to match the PHP form's per-field behaviour.

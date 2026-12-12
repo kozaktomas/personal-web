@@ -3,3 +3,4 @@
 pub mod age;
 pub mod captcha;
 pub mod token;
+pub mod validation;
