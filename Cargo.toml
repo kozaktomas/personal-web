@@ -22,13 +22,13 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "io-util"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["trace"] }
+tower-http = { version = "0.6", features = ["catch-panic", "limit", "timeout", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
 [dev-dependencies]
 http-body-util = "0.1"
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }
 tower = { version = "0.5", features = ["util"] }
 
 [lints.rust]
@@ -44,4 +44,4 @@ panic = "deny"
 lto = "thin"
 codegen-units = 1
 strip = true
-panic = "abort"
+# No `panic = "abort"`: CatchPanicLayer must turn a handler panic into a 500 (design §8.2).

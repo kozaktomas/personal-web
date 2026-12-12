@@ -5,15 +5,63 @@
 #![forbid(unsafe_code)]
 
 pub mod config;
+pub mod error;
+pub mod middleware;
 pub mod routes;
 pub mod state;
 pub mod telemetry;
 
+use std::time::Duration;
+
 use axum::Router;
+use axum::http::StatusCode;
+use tower::ServiceBuilder;
+use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::limit::RequestBodyLimitLayer;
+use tower_http::timeout::TimeoutLayer;
 
 pub use crate::state::AppState;
 
+/// Maximum request body size in bytes (design §8.2).
+pub const BODY_LIMIT_BYTES: usize = 16 * 1024;
+
+/// Maximum time to produce a response; longer requests get `408` (design §8.2).
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// Builds the complete HTTP application for the given state.
 pub fn build_app(state: AppState) -> Router {
-    routes::router(state)
+    apply_layers(routes::router(state))
+}
+
+/// Wraps `router` in the global middleware stack (design §8.1, §8.2).
+///
+/// Separate from [`build_app`] so tests can add extra routes (e.g. one that panics) before the layers.
+/// Order, outermost first — every response, including those produced by the inner layers, passes the outer ones:
+///
+/// 1. security headers (also on 408/413/500),
+/// 2. request id (so the access log and the response carry it),
+/// 3. access log (sees the final status, incl. 408/413/500),
+/// 4. panic → 500 ([`error::panic_response`]),
+/// 5. body limit → 413,
+/// 6. timeout → 408 (innermost because `Timeout` needs a response body with `Default`, which the body-limit
+///    response body does not implement; the order of these two does not change behaviour).
+pub fn apply_layers(router: Router) -> Router {
+    router.layer(
+        ServiceBuilder::new()
+            .layer(axum::middleware::from_fn(
+                middleware::security_headers::security_headers,
+            ))
+            .layer(axum::middleware::from_fn(
+                middleware::request_id::request_id,
+            ))
+            .layer(axum::middleware::from_fn(
+                middleware::access_log::access_log,
+            ))
+            .layer(CatchPanicLayer::custom(error::panic_response))
+            .layer(RequestBodyLimitLayer::new(BODY_LIMIT_BYTES))
+            .layer(TimeoutLayer::with_status_code(
+                StatusCode::REQUEST_TIMEOUT,
+                REQUEST_TIMEOUT,
+            )),
+    )
 }
