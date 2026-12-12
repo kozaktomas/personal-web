@@ -8,6 +8,7 @@ use crate::config::Config;
 use crate::content::Content;
 use crate::domain::token::CaptchaSigner;
 use crate::notify::{self, Notifier};
+use crate::ratelimit::RateLimits;
 
 /// State shared by all requests. Cheap to clone (everything is behind `Arc`).
 #[derive(Clone)]
@@ -23,6 +24,8 @@ pub struct AppState {
     /// Delivers contact messages: Discord when `DISCORD_WEBHOOK_URL` is set, else the log notifier
     /// ([`notify::from_config`]); tests inject `CapturingNotifier` with [`AppState::with_notifier`].
     pub notifier: Arc<dyn Notifier>,
+    /// Contact API rate limits (per client IP and global, design §8.3), on `clock`.
+    pub rate_limits: Arc<RateLimits>,
 }
 
 impl AppState {
@@ -35,17 +38,20 @@ impl AppState {
             Arc::clone(&clock),
         ));
         let notifier = notify::from_config(&config, Arc::clone(&clock));
+        let rate_limits = Arc::new(RateLimits::new(&clock));
         Self {
             config: Arc::new(config),
             content: Arc::new(content),
             clock,
             captcha,
             notifier,
+            rate_limits,
         }
     }
 
     /// Replaces the clock (tests use [`crate::clock::FixedClock`]). The captcha signer is rebuilt on the new clock
-    /// (with an empty replay cache), so token expiry follows the same time as everything else. The notifier is
+    /// (with an empty replay cache), and so are the rate limiters (empty), so token expiry and rate-limit windows
+    /// follow the same time as everything else. The notifier is
     /// rebuilt from the configuration on the new clock too (Discord timestamps), which replaces one set with
     /// [`AppState::with_notifier`] — call `with_notifier` after `with_clock`.
     #[must_use]
@@ -55,6 +61,7 @@ impl AppState {
             Arc::clone(&clock),
         ));
         self.notifier = notify::from_config(&self.config, Arc::clone(&clock));
+        self.rate_limits = Arc::new(RateLimits::new(&clock));
         self.clock = clock;
         self
     }
@@ -75,6 +82,7 @@ impl fmt::Debug for AppState {
             .field("clock", &format_args!("{}", self.clock.now()))
             .field("captcha", &self.captcha)
             .field("notifier", &self.notifier.name())
+            .field("rate_limits", &self.rate_limits)
             .finish()
     }
 }

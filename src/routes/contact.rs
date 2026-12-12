@@ -10,13 +10,14 @@ use std::net::{IpAddr, SocketAddr};
 
 use askama::Template;
 use axum::Json;
-use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode, header};
+use axum::extract::{ConnectInfo, FromRequestParts, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::BODY_LIMIT_BYTES;
+use crate::client_ip::{client_ip, rate_limit_key};
 use crate::config::Config;
 use crate::domain::captcha::{Challenge, random_challenge, solve};
 use crate::domain::token::TokenError;
@@ -24,6 +25,7 @@ use crate::domain::validation::{ContactInput, FieldError, MSG_INVALID_INPUT};
 use crate::error::AppError;
 use crate::notify::ContactMessage;
 use crate::state::AppState;
+use crate::telemetry;
 use crate::templates::{self, Layout, Page, filters};
 
 /// `Cache-Control` of the contact page: it carries a single-use captcha token, so no cache may keep or reuse it.
@@ -204,15 +206,22 @@ pub struct RateLimited {
     pub retry_after_secs: u64,
 }
 
-/// Rate-limit hook, step 1 of design §7.
-///
-/// **Always allows for now** — the fixed-window limiter of design §8.3 is a separate task, which only has to
-/// implement this function (the handler already turns an `Err` into the `429` response with `Retry-After`).
+/// Rate limit, step 1 of design §7: the global limit first, then the per-IP one (design §8.3, [`RateLimits`]).
+/// Without a known client IP (no connect info, only possible in tests) only the global limit applies.
 ///
 /// # Errors
 /// [`RateLimited`] when the client (or everybody, for the global limit) sent too many messages.
-pub fn check_rate_limit(_state: &AppState, _client_ip: Option<IpAddr>) -> Result<(), RateLimited> {
-    Ok(())
+///
+/// [`RateLimits`]: crate::ratelimit::RateLimits
+pub fn check_rate_limit(state: &AppState, client_ip: Option<IpAddr>) -> Result<(), RateLimited> {
+    let decision = state.rate_limits.check(client_ip.map(rate_limit_key));
+    if decision.allowed {
+        Ok(())
+    } else {
+        Err(RateLimited {
+            retry_after_secs: decision.retry_after_secs,
+        })
+    }
 }
 
 /// `POST /api/v1/contact` (design §7).
@@ -225,10 +234,16 @@ pub fn check_rate_limit(_state: &AppState, _client_ip: Option<IpAddr>) -> Result
 /// Logs one INFO line per submission with `result` and `client` (a salted hash of the IP); never the name, the
 /// e-mail address or the message.
 pub async fn api(State(state): State<AppState>, request: Request) -> Response {
-    let (parts, body) = request.into_parts();
-    let ip = client_ip(&parts.headers, &parts.extensions, &state.config);
+    let (mut parts, body) = request.into_parts();
+    // `ConnectInfo` from the server (`into_make_service_with_connect_info`) or `MockConnectInfo` in tests.
+    let peer = ConnectInfo::<SocketAddr>::from_request_parts(&mut parts, &state)
+        .await
+        .ok()
+        .map(|ConnectInfo(addr)| addr);
+    let ip = client_ip(&parts.headers, peer, &state.config);
     let client = client_hash(ip, state.config.captcha_secret.expose());
     let log = |outcome: Outcome, status: StatusCode| {
+        telemetry::record_contact_submission(outcome.as_str());
         tracing::info!(
             result = outcome.as_str(),
             client = %client,
@@ -452,23 +467,6 @@ fn is_local_dev_origin(origin: &str) -> bool {
     (host == "localhost" || host == "127.0.0.1") && port_ok
 }
 
-/// The client IP (design §8.3): the `TRUSTED_CLIENT_IP_HEADER` value when configured and parseable as an IP,
-/// else the TCP peer address (`None` when the server was not started with connect info, e.g. in tests).
-#[must_use]
-pub fn client_ip(headers: &HeaderMap, extensions: &Extensions, config: &Config) -> Option<IpAddr> {
-    config
-        .trusted_client_ip_header
-        .as_deref()
-        .and_then(|name| headers.get(name))
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.trim().parse::<IpAddr>().ok())
-        .or_else(|| {
-            extensions
-                .get::<ConnectInfo<SocketAddr>>()
-                .map(|ConnectInfo(addr)| addr.ip())
-        })
-}
-
 /// The `client` log field: the first 12 hex characters of SHA-256(ip ‖ secret), or `unknown` without an IP.
 /// Salted with the captcha secret so the log does not reveal the IP, yet lines of one client can be correlated.
 #[must_use]
@@ -593,33 +591,6 @@ mod tests {
     }
 
     #[test]
-    fn client_ip_prefers_the_trusted_header() {
-        let peer: SocketAddr = "192.0.2.1:5555".parse().unwrap();
-        let mut extensions = Extensions::new();
-        extensions.insert(ConnectInfo(peer));
-
-        let plain = config(&[]);
-        let hdrs = headers(&[("cf-connecting-ip", "198.51.100.7")]);
-        assert_eq!(
-            client_ip(&hdrs, &extensions, &plain),
-            Some(peer.ip()),
-            "header ignored when not configured"
-        );
-
-        let trusted = config(&[("TRUSTED_CLIENT_IP_HEADER", "CF-Connecting-IP")]);
-        assert_eq!(
-            client_ip(&hdrs, &extensions, &trusted),
-            Some("198.51.100.7".parse().unwrap())
-        );
-        let garbage = headers(&[("cf-connecting-ip", "not-an-ip")]);
-        assert_eq!(client_ip(&garbage, &extensions, &trusted), Some(peer.ip()));
-        assert_eq!(
-            client_ip(&HeaderMap::new(), &Extensions::new(), &trusted),
-            None
-        );
-    }
-
-    #[test]
     fn client_hash_is_salted_and_short() {
         let ip: IpAddr = "192.0.2.1".parse().unwrap();
         let a = client_hash(Some(ip), b"secret-a");
@@ -652,6 +623,8 @@ mod tests {
             Outcome::NotifyFailed,
             Outcome::Forbidden,
             Outcome::Unsupported,
+            Outcome::Malformed,
+            Outcome::RateLimited,
         ]
         .into_iter()
         .map(Outcome::as_str)
@@ -667,7 +640,9 @@ mod tests {
                 "captcha_expired",
                 "notify_failed",
                 "forbidden",
-                "unsupported"
+                "unsupported",
+                "malformed",
+                "rate_limited"
             ]
         );
     }

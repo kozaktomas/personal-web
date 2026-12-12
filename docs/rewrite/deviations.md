@@ -158,3 +158,31 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
     instead of axum's `Json` extractor so its rejection texts never leak).
 - **Why:** behaviour the design does not pin down, chosen to keep the error contract uniform (JSON only under
   `/api/`) and to match the PHP form's per-field behaviour.
+
+## 2026-12-12 — §8.3 rate limiting and §4/§5 metrics details (task Rewrite 13)
+
+- **What:**
+  - Rate limiting (`src/ratelimit.rs`, `src/client_ip.rs`): a key's fixed window starts with its first request
+    (not aligned to the wall clock). A denied request is not counted. The global limit is checked first, then the
+    per-IP one; a request the per-IP limiter denies is refunded to the global limiter, so one client hammering the
+    form cannot use up the global 60/h for everybody. When the key cap (10 000) is reached, a new key gets
+    `Retry-After` = time until the earliest window ends and a purge may run. Without a known client IP (only
+    possible in tests that inject no connect info) only the global limit applies.
+  - Client IP: the first entry of a comma-separated `TRUSTED_CLIENT_IP_HEADER` value is used (an invalid first
+    entry falls back to the peer address, later entries are never used); IPv4-mapped IPv6 addresses are treated
+    as IPv4; IPv6 clients are keyed by their /64. The handler takes the peer through axum's `ConnectInfo`
+    extractor, so tests can use `MockConnectInfo` or a `ConnectInfo` request extension.
+    `routes::contact::client_ip` moved to `client_ip::client_ip`.
+  - Metrics: `route` comes from axum's `MatchedPath`, which only exists after routing, so a `route_layer`
+    (`middleware::metrics::mark_route`) writes it into a slot that the outer `middleware::metrics::track` layer
+    reads when recording; that way 408/413/500 from the outer layers are counted too. A 404 from a matched route
+    (unknown asset) keeps its template (`/assets/{*path}`); only the fallback is `unmatched`. Non-standard methods
+    are labelled `other`. Histogram buckets 1 ms … 10 s. The recorder is installed once per process
+    (`telemetry::metrics_handle`, `OnceLock`); `main` runs the exporter upkeep every 5 s and the `/metrics`
+    handler before each render. `contact_submissions_total{result}` uses the log `result` values (incl.
+    `malformed` and `rate_limited`).
+  - `metrics` 0.25 and `metrics-exporter-prometheus` 0.19 (`default-features = false`: no HTTP listener, no
+    push gateway; listed in §4).
+- **Why:** details §8.3 and §4 leave open; the refund closes a cheap single-client DoS of the contact form, the
+    /64 key stops trivial evasion over IPv6, and the route slot keeps `route` bounded while still counting
+    responses produced outside the router.

@@ -1,4 +1,6 @@
-//! Structured logging: one JSON object per line on stdout, filtered by `RUST_LOG` (default `info`).
+//! Structured logging and Prometheus metrics.
+//!
+//! **Logging**: one JSON object per line on stdout, filtered by `RUST_LOG` (default `info`).
 //!
 //! Every event carries the top-level field `"log_app":"kozak_in"`. It is a **custom field injected by the
 //! formatter** ([`WithLogApp`]), not a root span: a root span would only cover code running inside it (not
@@ -6,7 +8,9 @@
 //! shipping expects `log_app` at the top level of every line.
 
 use std::fmt;
+use std::sync::OnceLock;
 
+use metrics_exporter_prometheus::{Matcher, PrometheusBuilder, PrometheusHandle};
 use tracing::{Event, Subscriber};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::fmt::format::{Format, Json, JsonFields, Writer};
@@ -19,6 +23,25 @@ pub const LOG_APP: &str = "kozak_in";
 
 /// Default filter when `RUST_LOG` is unset or invalid.
 const DEFAULT_FILTER: &str = "info";
+
+/// Counter `http_requests_total{method,route,status}`.
+pub const HTTP_REQUESTS_TOTAL: &str = "http_requests_total";
+/// Histogram `http_request_duration_seconds{method,route}`.
+pub const HTTP_REQUEST_DURATION_SECONDS: &str = "http_request_duration_seconds";
+/// Counter `contact_submissions_total{result}` (results as in the contact log line, incl. `rate_limited`).
+pub const CONTACT_SUBMISSIONS_TOTAL: &str = "contact_submissions_total";
+/// Gauge `build_info{version}`, always 1.
+pub const BUILD_INFO: &str = "build_info";
+/// Version reported by `build_info`.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Bucket upper bounds of `http_request_duration_seconds` (the request timeout is 10 s).
+pub const DURATION_BUCKETS: [f64; 12] = [
+    0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 10.0,
+];
+
+/// The process-wide Prometheus handle; the recorder is installed on first use.
+static METRICS: OnceLock<PrometheusHandle> = OnceLock::new();
 
 /// Installs the global JSON subscriber writing to stdout. Safe to call more than once (later calls are no-ops).
 pub fn init() {
@@ -48,6 +71,53 @@ where
         .with_env_filter(filter)
         .with_writer(writer)
         .finish()
+}
+
+/// The Prometheus handle that renders the metrics. The first call installs the global `metrics` recorder (once per
+/// process, so building many apps in tests is fine) and sets `build_info`.
+pub fn metrics_handle() -> PrometheusHandle {
+    METRICS.get_or_init(install_metrics).clone()
+}
+
+/// Builds the recorder, installs it globally and returns its handle.
+fn install_metrics() -> PrometheusHandle {
+    let builder = PrometheusBuilder::new()
+        .set_buckets_for_metric(
+            Matcher::Full(HTTP_REQUEST_DURATION_SECONDS.to_owned()),
+            &DURATION_BUCKETS,
+        )
+        .unwrap_or_else(|err| {
+            // Only fails for empty buckets; the constant is not empty. Without buckets it renders as a summary.
+            tracing::error!(error = %err, "invalid histogram buckets");
+            PrometheusBuilder::new()
+        });
+    let recorder = builder.build_recorder();
+    let handle = recorder.handle();
+    if let Err(err) = metrics::set_global_recorder(recorder) {
+        // Another recorder was installed first (not done anywhere in this crate); `/metrics` then stays empty.
+        tracing::error!(error = %err, "cannot install the metrics recorder");
+    }
+    metrics::describe_counter!(
+        HTTP_REQUESTS_TOTAL,
+        "HTTP requests by method, route and status."
+    );
+    metrics::describe_histogram!(
+        HTTP_REQUEST_DURATION_SECONDS,
+        metrics::Unit::Seconds,
+        "Time to produce the HTTP response."
+    );
+    metrics::describe_counter!(
+        CONTACT_SUBMISSIONS_TOTAL,
+        "Contact API submissions by result."
+    );
+    metrics::describe_gauge!(BUILD_INFO, "Build information, always 1.");
+    metrics::gauge!(BUILD_INFO, "version" => VERSION).set(1.0);
+    handle
+}
+
+/// Counts one contact API submission with its `result` (the `result` field of the contact log line).
+pub fn record_contact_submission(result: &'static str) {
+    metrics::counter!(CONTACT_SUBMISSIONS_TOTAL, "result" => result).increment(1);
 }
 
 /// Event formatter that prepends `"log_app":"kozak_in"` to the JSON object produced by the inner formatter.
@@ -147,6 +217,24 @@ mod tests {
             "{}",
             lines[1]
         );
+    }
+
+    #[test]
+    fn metrics_handle_renders_build_info_and_contact_submissions() {
+        let handle = metrics_handle();
+        // A second call returns a handle of the same recorder (no double install).
+        let again = metrics_handle();
+        record_contact_submission("ok");
+        let text = again.render();
+        assert!(
+            text.contains(&format!("build_info{{version=\"{VERSION}\"}} 1")),
+            "{text}"
+        );
+        assert!(
+            text.contains("contact_submissions_total{result=\"ok\"}"),
+            "{text}"
+        );
+        assert!(handle.render().contains("build_info"));
     }
 
     #[test]

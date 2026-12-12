@@ -1,7 +1,8 @@
 //! `kozak-in` binary.
 //!
 //! Subcommands (first argument):
-//! - none or `serve`: run the web server until SIGTERM/SIGINT;
+//! - none or `serve`: run the web server (`LISTEN_ADDR`) and the metrics listener (`METRICS_ADDR`, `GET /metrics`
+//!   only; skipped when empty) until SIGTERM/SIGINT, then shut both down gracefully;
 //! - `healthcheck`: GET `/healthz` on the local listener, exit 0 on `200`, else 1 (used by the Docker
 //!   `HEALTHCHECK`, which has no curl in a distroless image).
 //!
@@ -9,20 +10,22 @@
 
 #![forbid(unsafe_code)]
 
+use std::future::IntoFuture;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::time::Duration;
 
 use kozak_in::config::Config;
 use kozak_in::content::Content;
-use kozak_in::{AppState, build_app, telemetry};
+use kozak_in::{AppState, build_app, build_metrics_app, telemetry};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Notify;
+use tokio::sync::watch;
 
 /// How long in-flight requests may run after a shutdown signal.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
+/// How often histogram samples are folded into their buckets (metrics upkeep).
+const METRICS_UPKEEP_INTERVAL: Duration = Duration::from_secs(5);
 /// Overall timeout of the `healthcheck` subcommand.
 const HEALTHCHECK_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -93,33 +96,79 @@ async fn serve() -> ExitCode {
         }
     };
     let local_addr = listener.local_addr().unwrap_or(addr);
+    let metrics_listener = match config.metrics_addr {
+        Some(addr) => match TcpListener::bind(addr).await {
+            Ok(listener) => Some(listener),
+            Err(err) => {
+                tracing::error!(%addr, error = %err, "cannot bind metrics listener");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => None,
+    };
     tracing::info!(addr = %local_addr, app_env = ?config.app_env, "listening");
 
     let app = build_app(AppState::new(config, content));
-    let shutdown = Arc::new(Notify::new());
+
+    // Shutdown fan-out: the signal task flips the flag, both servers and the grace timer wait for it.
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        let _ = shutdown_tx.send(true);
+    });
+
+    let metrics_server = match metrics_listener {
+        Some(listener) => {
+            if let Ok(addr) = listener.local_addr() {
+                tracing::info!(addr = %addr, "metrics listening");
+            }
+            let server = axum::serve(listener, build_metrics_app())
+                .with_graceful_shutdown(shutdown_requested(shutdown_rx.clone()));
+            Some(tokio::spawn(server.into_future()))
+        }
+        None => {
+            tracing::info!("METRICS_ADDR is empty, metrics listener disabled");
+            None
+        }
+    };
+    // Histogram samples are drained into buckets on upkeep; keep memory bounded even if nobody scrapes.
+    let upkeep = tokio::spawn(async {
+        let handle = telemetry::metrics_handle();
+        let mut interval = tokio::time::interval(METRICS_UPKEEP_INTERVAL);
+        loop {
+            interval.tick().await;
+            handle.run_upkeep();
+        }
+    });
+
     let server = axum::serve(
         listener,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown({
-        let shutdown = Arc::clone(&shutdown);
-        async move {
-            shutdown_signal().await;
-            // notify_one stores a permit, so the grace timer below cannot miss it.
-            shutdown.notify_one();
+    .with_graceful_shutdown(shutdown_requested(shutdown_rx.clone()));
+    let servers = async {
+        let result = server.await;
+        if let Some(metrics_server) = metrics_server {
+            match metrics_server.await {
+                Ok(Ok(())) => {}
+                Ok(Err(err)) => tracing::error!(error = %err, "metrics server error"),
+                Err(err) => tracing::error!(error = %err, "metrics server task failed"),
+            }
         }
-    });
+        result
+    };
 
     let result = tokio::select! {
-        result = server => result,
+        result = servers => result,
         () = async {
-            shutdown.notified().await;
+            shutdown_requested(shutdown_rx).await;
             tokio::time::sleep(SHUTDOWN_GRACE).await;
         } => {
             tracing::warn!(grace_secs = SHUTDOWN_GRACE.as_secs(), "in-flight requests did not finish in time, exiting");
             Ok(())
         }
     };
+    upkeep.abort();
 
     match result {
         Ok(()) => {
@@ -131,6 +180,11 @@ async fn serve() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Resolves once a shutdown was requested (or the signal task is gone, which only happens after it sent).
+async fn shutdown_requested(mut rx: watch::Receiver<bool>) {
+    let _ = rx.wait_for(|requested| *requested).await;
 }
 
 /// Resolves on SIGTERM or SIGINT (Ctrl+C).

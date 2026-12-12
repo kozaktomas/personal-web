@@ -26,6 +26,8 @@ axum = "0.8"
 base64 = "0.23.1"
 hmac = "0.13.0"
 jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
+metrics = "0.25.1"
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
 mime_guess = "2"
 rand = "0.10.5"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }

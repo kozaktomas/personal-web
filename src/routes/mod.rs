@@ -3,6 +3,7 @@
 pub mod assets;
 pub mod contact;
 pub mod health;
+pub mod metrics;
 pub mod pages;
 pub mod seo;
 
@@ -17,7 +18,8 @@ use crate::state::AppState;
 /// Content type of plain-text responses.
 pub(crate) const TEXT_PLAIN: &str = "text/plain; charset=utf-8";
 
-/// Assembles all routes with the shared state.
+/// Assembles all routes of the public listener with the shared state. `/metrics` is deliberately not here: it is
+/// served by [`metrics::router`] on the separate metrics listener.
 pub fn router(state: AppState) -> Router {
     let mut router = Router::new()
         .route("/", get(pages::home))
@@ -39,7 +41,13 @@ pub fn router(state: AppState) -> Router {
             get(move || async move { pages::moved_permanently(path) }),
         );
     }
-    router.fallback(fallback).with_state(state)
+    router
+        // Only runs for matched routes: tells the metrics middleware the route template.
+        .route_layer(axum::middleware::from_fn(
+            crate::middleware::metrics::mark_route,
+        ))
+        .fallback(fallback)
+        .with_state(state)
 }
 
 /// Fallback for unknown paths: JSON 404 under `/api`, the HTML 404 page elsewhere.
