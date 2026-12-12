@@ -186,3 +186,21 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
 - **Why:** details §8.3 and §4 leave open; the refund closes a cheap single-client DoS of the contact form, the
     /64 key stops trivial evasion over IPv6, and the route slot keeps `route` bounded while still counting
     responses produced outside the router.
+
+## 2026-12-12 — §9/§10 frontend toolchain details (task Rewrite 14)
+
+- **What:**
+  - `typescript` is pinned to 6.0.3, not the newest 7.x: `typescript-eslint` 8.75 (newest) supports only
+    `typescript >=4.8.4 <6.1.0`, and the strictTypeChecked lint needs it. Other dev deps are the newest releases
+    (`esbuild` 0.28.2, `vitest` 5.1.2, `happy-dom` 21.0.4, `eslint` 10.17.0, `@eslint/js` 10.0.1). `vitest` pulls
+    `vite` in as its peer dependency (in `package-lock.json` only).
+  - The bundle folder is a second rust-embed struct `assets::Frontend` (`#[prefix = "js/"]`, `.gitkeep` excluded)
+    merged into the lookup; `js/…` is looked up in it first. A `build.rs` with `rerun-if-changed` on `assets/` and
+    `frontend/dist/` makes release builds pick up files added after the last build (rust-embed only tracks files
+    that already existed).
+  - The accordion also sets `aria-expanded` on every skill link at init (from the panel's state), not only after
+    the first click; a link whose `href` is not `#<existing id>` is still `preventDefault`ed but changes nothing.
+    Targets are resolved with `getElementById`, never `querySelector`, so odd ids cannot throw.
+  - The error page (`templates/error.html`) does not load the bundle: it has no navigation and no widgets.
+  - `make run` and `make build` depend on `make frontend`, so a local run always serves a current bundle.
+- **Why:** version constraints of the lint toolchain, and small robustness/accessibility details §10 leaves open.

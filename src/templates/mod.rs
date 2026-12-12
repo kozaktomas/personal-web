@@ -27,7 +27,7 @@ use crate::clock::{Clock, prague};
 use crate::domain::age::{age_on, experience_years};
 use crate::error::AppError;
 
-/// Path (relative to `assets/`) of the frontend bundle, added by a later task.
+/// Path of the frontend bundle in the asset namespace (`frontend/dist/app.js`, see [`assets::Frontend`]).
 pub const APP_JS: &str = "js/app.js";
 
 /// The pages of the main navigation (and their order in it).

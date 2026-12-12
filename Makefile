@@ -1,12 +1,27 @@
 # Rust app (kozak-in). Works without ~/.cargo/bin on PATH (Botka verification runs from a service environment).
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
 
-.PHONY: check fmt fmt-check lint test run build e2e visual visual-baseline \
+.PHONY: check frontend frontend-check fmt fmt-check lint test run build e2e visual visual-baseline \
 	php-up php-prerelease php-test php-e2e php-e2e-local-open php-e2e-local-run php-cmd php-stop php-cache \
 	php-clean php-upload-static
 
-## check: everything CI checks for the Rust app (a later task adds the frontend)
-check: fmt-check lint test
+## check: everything CI checks; the frontend is built first so the bundle is embedded in the binary under test
+check: frontend frontend-check fmt-check lint test
+
+## frontend: build frontend/dist/app.js (npm ci when node_modules is missing or older than package-lock.json)
+frontend: frontend/node_modules/.package-lock.json
+	cd frontend && npm run build
+
+# npm ci writes node_modules/.package-lock.json, so its mtime says when the install last ran.
+frontend/node_modules/.package-lock.json: frontend/package-lock.json frontend/package.json
+	cd frontend && npm ci
+	@touch $@
+
+## frontend-check: typecheck, lint and unit-test the frontend
+frontend-check: frontend/node_modules/.package-lock.json
+	cd frontend && npm run typecheck
+	cd frontend && npm run lint
+	cd frontend && npm test
 
 fmt:
 	$(CARGO) fmt
@@ -20,10 +35,10 @@ lint:
 test:
 	$(CARGO) test --locked
 
-run:
+run: frontend
 	APP_ENV=development RUST_LOG=debug $(CARGO) run
 
-build:
+build: frontend
 	$(CARGO) build --release --locked
 
 # Playwright in the pinned Docker image (e2e/run.sh); not part of `check` because it is slow.

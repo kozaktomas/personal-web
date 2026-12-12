@@ -1,7 +1,9 @@
 //! Static assets embedded in the binary (design §9).
 //!
 //! Everything under `assets/` (CSS, fonts, images, the thesis PDFs, favicons) is compiled into the binary with
-//! rust-embed. In debug builds rust-embed reads the files from disk instead, so edits show up without a rebuild.
+//! rust-embed, and so is the frontend bundle from `frontend/dist/` (design §10), which appears under `js/` (so
+//! `frontend/dist/app.js` is `js/app.js`). In debug builds rust-embed reads the files from disk instead, so edits
+//! show up without a rebuild. `build.rs` makes release builds notice files added to either folder.
 //!
 //! [`asset_url`] builds cache-busting URLs (`/assets/<path>?v=<10 hex>`) for templates, [`lookup`] returns a file
 //! with everything the HTTP handlers in [`crate::routes::assets`] need (bytes, content type, hashes).
@@ -25,6 +27,33 @@ pub const ETAG_HEX_LEN: usize = 16;
 #[derive(Embed)]
 #[folder = "assets/"]
 pub struct Assets;
+
+/// Path prefix under which [`Frontend`] files appear in the asset namespace.
+pub const FRONTEND_PREFIX: &str = "js/";
+
+/// The embedded frontend bundle, `frontend/dist/` (built by `make frontend`), with paths prefixed by
+/// [`FRONTEND_PREFIX`]. Holds only the git placeholder before the first frontend build, which is excluded, so
+/// `cargo build` works without Node and the layout then omits the `<script>` tag.
+#[derive(Embed)]
+#[folder = "frontend/dist/"]
+#[prefix = "js/"]
+#[exclude = ".gitkeep"]
+pub struct Frontend;
+
+/// Looks up an embedded file in the merged namespace: `js/…` in [`Frontend`] first, then [`Assets`].
+fn get(path: &str) -> Option<rust_embed::EmbeddedFile> {
+    if path.starts_with(FRONTEND_PREFIX)
+        && let Some(file) = Frontend::get(path)
+    {
+        return Some(file);
+    }
+    Assets::get(path)
+}
+
+/// Every path of the merged namespace (a path in both folders is listed once).
+fn iter() -> impl Iterator<Item = Cow<'static, str>> {
+    Frontend::iter().chain(Assets::iter().filter(|path| Frontend::get(path).is_none()))
+}
 
 /// Hashes derived from the SHA-256 of an asset's content.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,11 +87,11 @@ pub struct Asset {
     pub hashes: AssetHashes,
 }
 
-/// Hashes of every embedded file, keyed by its path relative to `assets/`. Computed once, on first use.
+/// Hashes of every embedded file, keyed by its path in the merged namespace. Computed once, on first use.
 static HASHES: LazyLock<HashMap<String, AssetHashes>> = LazyLock::new(|| {
-    Assets::iter()
+    iter()
         .filter_map(|path| {
-            let file = Assets::get(&path)?;
+            let file = get(&path)?;
             let hashes = AssetHashes::from_sha256(&file.metadata.sha256_hash());
             Some((path.into_owned(), hashes))
         })
@@ -95,7 +124,7 @@ pub fn version_of(path: &str) -> Option<&'static str> {
 /// The path must already be validated with [`is_safe_path`]; directories and unknown files return `None`.
 #[must_use]
 pub fn lookup(path: &str) -> Option<Asset> {
-    let file = Assets::get(path)?;
+    let file = get(path)?;
     // Hash per request instead of from `HASHES`: identical in release builds (rust-embed precomputes it), and in
     // debug builds a file edited after startup still gets a matching ETag.
     let hashes = AssetHashes::from_sha256(&file.metadata.sha256_hash());
@@ -268,15 +297,47 @@ mod tests {
 
     #[test]
     fn every_embedded_file_is_hashed() {
-        assert_eq!(HASHES.len(), Assets::iter().count());
+        assert_eq!(HASHES.len(), iter().count());
         assert!(HASHES.contains_key("favicon.ico"));
         assert!(HASHES.contains_key("files/dp.pdf"));
     }
 
     #[test]
+    fn frontend_placeholder_is_not_embedded() {
+        assert!(lookup("js/.gitkeep").is_none());
+        assert!(lookup(".gitkeep").is_none());
+        assert!(
+            iter().all(|path| !path.ends_with(".gitkeep")),
+            "a .gitkeep is embedded"
+        );
+    }
+
+    #[test]
+    fn frontend_files_live_under_js() {
+        for path in Frontend::iter() {
+            assert!(path.starts_with(FRONTEND_PREFIX), "{path}");
+            assert!(lookup(&path).is_some(), "{path}");
+            assert!(version_of(&path).is_some(), "{path}");
+        }
+    }
+
+    #[test]
+    fn bundle_is_served_when_built() {
+        // `make check` builds the bundle first; a bare `cargo test` without it skips this check.
+        let Some(file) = Frontend::get("js/app.js") else {
+            eprintln!("skipped: frontend/dist/app.js is missing, run `make frontend`");
+            return;
+        };
+        let asset = lookup("js/app.js").unwrap();
+        assert_eq!(asset.data, file.data);
+        assert_eq!(asset.content_type, "application/javascript; charset=utf-8");
+        assert!(asset_url("js/app.js").starts_with("/assets/js/app.js?v="));
+    }
+
+    #[test]
     fn no_asset_references_google_fonts() {
-        for path in Assets::iter() {
-            let file = Assets::get(&path).unwrap();
+        for path in iter() {
+            let file = get(&path).unwrap();
             let needle = b"fonts.googleapis.com";
             assert!(
                 !file
