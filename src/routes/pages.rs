@@ -1,4 +1,4 @@
-//! HTML pages (design §6): About me (`/`), My setup (`/my-setup`) and the redirects `/speeches` → `/talks` and
+//! HTML pages (design §6): About me (`/`), Resumé (`/resume`), My setup (`/my-setup`) and the redirects `/speeches` → `/talks` and
 //! page path with a trailing slash → the path without it.
 
 use askama::Template;
@@ -6,6 +6,7 @@ use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 
+use crate::content::Content;
 use crate::error::AppError;
 use crate::state::AppState;
 use crate::templates::{self, Layout, Page, filters};
@@ -19,6 +20,14 @@ pub const TRAILING_SLASH_PATHS: [&str; 5] =
 #[template(path = "pages/home.html")]
 struct HomePage {
     layout: Layout,
+}
+
+/// `templates/pages/resume.html` (+ `partials/skill_bar.html`), rendered from [`Content`].
+#[derive(Debug, Template)]
+#[template(path = "pages/resume.html")]
+struct ResumePage<'a> {
+    layout: Layout,
+    content: &'a Content,
 }
 
 /// `templates/pages/my_setup.html`.
@@ -36,6 +45,18 @@ struct MySetupPage {
 pub async fn home(State(state): State<AppState>) -> Result<Html<String>, AppError> {
     templates::render(&HomePage {
         layout: Layout::new(Page::Home, state.clock.as_ref()),
+    })
+}
+
+/// `GET /resume`: Resumé (jobs, schools, skills and projects from `content/*.toml`).
+///
+/// # Errors
+///
+/// [`AppError::Internal`] when the template fails to render.
+pub async fn resume(State(state): State<AppState>) -> Result<Html<String>, AppError> {
+    templates::render(&ResumePage {
+        layout: Layout::new(Page::Resume, state.clock.as_ref()),
+        content: &state.content,
     })
 }
 

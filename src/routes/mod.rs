@@ -20,6 +20,7 @@ pub(crate) const TEXT_PLAIN: &str = "text/plain; charset=utf-8";
 pub fn router(state: AppState) -> Router {
     let mut router = Router::new()
         .route("/", get(pages::home))
+        .route("/resume", get(pages::resume))
         .route("/my-setup", get(pages::my_setup))
         .route("/speeches", get(pages::speeches))
         .route("/sitemap.xml", get(seo::sitemap))

@@ -1,0 +1,29 @@
+{#- One collapsible skill row, ported from app/templates/Homepage/components/skillBar.latte.
+    Expects `skill` (crate::content::Skill) in scope. description_html is trusted repo content (content/skills.toml,
+    validated at startup), hence |safe; everything else is escaped. -#}
+<div class="row">
+    <div class="col-sm-4">
+        <div class="panel-heading">
+            <h4 class="panel-title">
+                <a data-toggle="collapse"
+                   href="#{{ skill.id() }}"
+                   class="collapsed">
+                    {{ skill.name }}
+                </a>
+            </h4>
+        </div>
+    </div>
+
+    <div class="col-sm-8">
+        <p>{{ skill.description_html|safe }}</p>
+        <div id="{{ skill.id() }}" class="panel-collapse collapse">
+            <div class="panel-body">
+                <p>
+                    {#- loading="lazy" is the only change against production: the 21 GIFs are hidden until a row
+                        is expanded, so they are not fetched up front. -#}
+                    <img class="skill-gif" src="{% if skill.gif_is_external() %}{{ skill.gif }}{% else %}{{ skill.gif|asset }}{% endif %}" alt="{{ skill.name }} gif" loading="lazy">
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
