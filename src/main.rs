@@ -5,7 +5,7 @@
 //! - `healthcheck`: GET `/healthz` on the local listener, exit 0 on `200`, else 1 (used by the Docker
 //!   `HEALTHCHECK`, which has no curl in a distroless image).
 //!
-//! Exit codes: 0 success, 1 runtime failure / unhealthy, 2 invalid configuration or usage.
+//! Exit codes: 0 success, 1 runtime failure / unhealthy, 2 invalid configuration, invalid content or usage.
 
 #![forbid(unsafe_code)]
 
@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kozak_in::config::Config;
+use kozak_in::content::Content;
 use kozak_in::{AppState, build_app, telemetry};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -69,6 +70,20 @@ async fn serve() -> ExitCode {
         }
     }
 
+    let content = match Content::load() {
+        Ok(content) => content,
+        Err(err) => {
+            tracing::error!(error = %err, "invalid content");
+            return ExitCode::from(2);
+        }
+    };
+    tracing::debug!(
+        jobs = content.jobs.len(),
+        skills = content.skills.len(),
+        talks = content.talks.len(),
+        "content loaded"
+    );
+
     let addr = config.listen_addr;
     let listener = match TcpListener::bind(addr).await {
         Ok(listener) => listener,
@@ -80,7 +95,7 @@ async fn serve() -> ExitCode {
     let local_addr = listener.local_addr().unwrap_or(addr);
     tracing::info!(addr = %local_addr, app_env = ?config.app_env, "listening");
 
-    let app = build_app(AppState::new(config));
+    let app = build_app(AppState::new(config, content));
     let shutdown = Arc::new(Notify::new());
     let server = axum::serve(
         listener,
@@ -278,7 +293,7 @@ mod tests {
             "development".to_owned(),
         )]))
         .unwrap();
-        let app = build_app(AppState::new(config));
+        let app = build_app(AppState::new(config, Content::load().unwrap()));
         let server = tokio::spawn(async move { axum::serve(listener, app).await });
         assert_eq!(probe(addr).await.unwrap(), 200);
         server.abort();

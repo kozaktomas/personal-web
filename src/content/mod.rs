@@ -1,0 +1,1031 @@
+//! Typed site content (resumé and talks), loaded from TOML files embedded in the binary (design §2 `content/`).
+//!
+//! Adding a job, school, skill, project or talk means editing one file in `content/`; [`Content::load`] parses and
+//! [`Content::validate`]s them at startup, and a broken file aborts startup (exit 2) instead of rendering a broken
+//! page. Fields ending in `_html` are trusted HTML written by the site owner and are inserted unescaped by the
+//! templates; every other string is plain text.
+
+use std::collections::HashMap;
+use std::fmt::Write as _;
+
+use serde::Deserialize;
+
+use crate::assets;
+
+/// The TOML sources of the content, one string per file.
+#[derive(Debug, Clone, Copy)]
+pub struct Sources<'a> {
+    /// `content/experience.toml`
+    pub experience: &'a str,
+    /// `content/education.toml`
+    pub education: &'a str,
+    /// `content/skills.toml`
+    pub skills: &'a str,
+    /// `content/projects.toml`
+    pub projects: &'a str,
+    /// `content/talks.toml`
+    pub talks: &'a str,
+}
+
+impl Sources<'static> {
+    /// The files compiled into the binary.
+    pub const EMBEDDED: Self = Self {
+        experience: include_str!("../../content/experience.toml"),
+        education: include_str!("../../content/education.toml"),
+        skills: include_str!("../../content/skills.toml"),
+        projects: include_str!("../../content/projects.toml"),
+        talks: include_str!("../../content/talks.toml"),
+    };
+}
+
+/// All content of the site, validated.
+#[derive(Debug, Clone)]
+pub struct Content {
+    /// "Professional Experience", newest first.
+    pub jobs: Vec<Job>,
+    /// "Academic Background", newest first.
+    pub schools: Vec<School>,
+    /// Collapsible skill rows, in display order.
+    pub skills: Vec<Skill>,
+    /// Tag cloud "Other technologies / techniques / buzzwords".
+    pub other_skills: Vec<String>,
+    /// Tag cloud "Less used".
+    pub less_used_skills: Vec<String>,
+    /// "Projects".
+    pub projects: Vec<Project>,
+    /// Talks, newest first.
+    pub talks: Vec<Talk>,
+}
+
+/// One job in "Professional Experience".
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Job {
+    /// Date span as displayed, e.g. `08/2026 - now`.
+    pub period: String,
+    /// Company logo, path relative to `assets/`.
+    pub logo: String,
+    /// `alt` text of the logo.
+    pub logo_alt: String,
+    /// Job title.
+    pub title: String,
+    /// Company name.
+    pub company: String,
+    /// Location line.
+    pub location: String,
+    /// Description paragraph (HTML).
+    pub description_html: String,
+}
+
+/// One entry in "Academic Background".
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct School {
+    /// Year span as displayed, e.g. `2010 - 2016`.
+    pub period: String,
+    /// Degree and field.
+    pub title: String,
+    /// Faculty line (not every school has one).
+    pub faculty: Option<String>,
+    /// School name.
+    pub school: String,
+    /// Link to the thesis: a local `/files/<name>` path or an `https://` URL. Set together with `thesis_label`.
+    pub thesis_url: Option<String>,
+    /// Text of the thesis link, e.g. `Download Thesis (czech)`.
+    pub thesis_label: Option<String>,
+}
+
+/// One collapsible skill row.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Skill {
+    /// Display name; [`webalize`]d it is the id of the collapsible panel.
+    pub name: String,
+    /// Short description next to the name (HTML).
+    pub description_html: String,
+    /// GIF shown when the row is expanded: an `https://` URL (hotlinked) or a path relative to `assets/`.
+    pub gif: String,
+}
+
+impl Skill {
+    /// Id of the collapsible panel (`href="#id"`), e.g. `ci-cd` for "CI/CD".
+    #[must_use]
+    pub fn id(&self) -> String {
+        webalize(&self.name)
+    }
+
+    /// Whether [`Skill::gif`] is a hotlinked URL rather than an embedded asset.
+    #[must_use]
+    pub fn gif_is_external(&self) -> bool {
+        is_absolute_url(&self.gif)
+    }
+}
+
+/// One entry in "Projects".
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Project {
+    /// Date as displayed, e.g. `8/2014`.
+    pub period: String,
+    /// Project logo, path relative to `assets/`.
+    pub logo: String,
+    /// `alt` text of the logo.
+    pub logo_alt: String,
+    /// Project name.
+    pub title: String,
+    /// Location line.
+    pub location: String,
+    /// Description paragraph (HTML).
+    pub description_html: String,
+}
+
+/// One talk on /talks.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Talk {
+    /// Title as displayed (upper case on the site).
+    pub title: String,
+    /// Date as displayed, e.g. `Jun 10, 2025`.
+    pub date: String,
+    /// Venue, e.g. `Pecka design, Brno`.
+    pub venue: String,
+    /// Description paragraph (HTML).
+    pub description_html: String,
+    /// Shows the "Generated by AI" icon (`images/gpt.webp`) after the description.
+    #[serde(default)]
+    pub ai_generated: bool,
+    /// YouTube video id (11 characters); exclusive with `image`.
+    pub youtube_id: Option<String>,
+    /// Picture instead of a video, path relative to `assets/`; requires `image_alt`.
+    pub image: Option<String>,
+    /// `alt` text of `image`.
+    pub image_alt: Option<String>,
+    /// Link badges ("Slides", "Source code", …) below the description, in display order.
+    #[serde(rename = "link", default)]
+    pub links: Vec<TalkLink>,
+}
+
+/// The media shown at the top of a talk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TalkMedia<'a> {
+    /// An embedded YouTube video.
+    YouTube {
+        /// Video id.
+        id: &'a str,
+    },
+    /// A picture.
+    Image {
+        /// Path relative to `assets/`.
+        src: &'a str,
+        /// `alt` text.
+        alt: &'a str,
+    },
+}
+
+impl Talk {
+    /// The media of the talk. Validated content always has exactly one kind; `None` only for invalid content.
+    #[must_use]
+    pub fn media(&self) -> Option<TalkMedia<'_>> {
+        match (&self.youtube_id, &self.image, &self.image_alt) {
+            (Some(id), None, None) => Some(TalkMedia::YouTube { id }),
+            (None, Some(src), Some(alt)) => Some(TalkMedia::Image { src, alt }),
+            _ => None,
+        }
+    }
+}
+
+/// A link badge of a talk.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TalkLink {
+    /// Target, `https://` only.
+    pub url: String,
+    /// Font Awesome icon class, e.g. `fa-slideshare`.
+    pub icon: String,
+    /// Badge text.
+    pub label: String,
+    /// Class of the wrapping `<p>` (e.g. `margin-top-10`); a plain `<p>` when unset.
+    pub extra_class: Option<String>,
+}
+
+/// Why the content could not be loaded.
+#[derive(Debug, thiserror::Error)]
+pub enum ContentError {
+    /// A file is not valid TOML or does not match the schema (missing or unknown field, wrong type).
+    #[error("content/{file}: line {line}: {message}")]
+    Parse {
+        /// File name, e.g. `talks.toml`.
+        file: &'static str,
+        /// 1-based line of the error (0 when unknown).
+        line: usize,
+        /// Parser message.
+        message: String,
+    },
+    /// The files parse but break a validation rule; every problem found is listed.
+    #[error("invalid content: {}", .problems.join("; "))]
+    Invalid {
+        /// One human-readable line per problem, prefixed with the file and entry.
+        problems: Vec<String>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExperienceFile {
+    job: Vec<Job>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EducationFile {
+    school: Vec<School>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkillsFile {
+    skill: Vec<Skill>,
+    other: Vec<String>,
+    less_used: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProjectsFile {
+    project: Vec<Project>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TalksFile {
+    talk: Vec<Talk>,
+}
+
+impl Content {
+    /// Parses and validates the content embedded in the binary.
+    ///
+    /// # Errors
+    /// [`ContentError`] when a file does not parse or the content is invalid.
+    pub fn load() -> Result<Self, ContentError> {
+        Self::from_strs(&Sources::EMBEDDED)
+    }
+
+    /// Parses and validates content from the given sources (tests feed modified copies of the real files).
+    ///
+    /// # Errors
+    /// [`ContentError`] when a file does not parse or the content is invalid.
+    pub fn from_strs(sources: &Sources<'_>) -> Result<Self, ContentError> {
+        let experience: ExperienceFile = parse("experience.toml", sources.experience)?;
+        let education: EducationFile = parse("education.toml", sources.education)?;
+        let skills: SkillsFile = parse("skills.toml", sources.skills)?;
+        let projects: ProjectsFile = parse("projects.toml", sources.projects)?;
+        let talks: TalksFile = parse("talks.toml", sources.talks)?;
+        let content = Self {
+            jobs: experience.job,
+            schools: education.school,
+            skills: skills.skill,
+            other_skills: skills.other,
+            less_used_skills: skills.less_used,
+            projects: projects.project,
+            talks: talks.talk,
+        };
+        content.validate()?;
+        Ok(content)
+    }
+
+    /// Checks the rules the type system cannot express:
+    ///
+    /// - required strings are non-empty and have no leading/trailing whitespace (optional ones too, when set);
+    /// - every logo, local skill GIF, talk image and local thesis link exists among the embedded assets;
+    /// - external URLs (skill GIFs, thesis links, talk links, `href`/`src` inside `_html` fields) are `https://`;
+    /// - `_html` fields contain no `<script>`, `style=` or `on*=` (the CSP and design §8.1 forbid them);
+    /// - a talk has exactly one media kind, a valid YouTube id (`^[A-Za-z0-9_-]{11}$`), an `alt` for an image;
+    /// - skill names and their [`webalize`]d ids are unique.
+    ///
+    /// # Errors
+    /// [`ContentError::Invalid`] listing every problem found.
+    pub fn validate(&self) -> Result<(), ContentError> {
+        let mut v = Validator::default();
+
+        for (i, job) in self.jobs.iter().enumerate() {
+            let at = format!("experience.toml job #{}", i + 1);
+            v.text(&at, "period", &job.period);
+            v.asset(&at, "logo", &job.logo);
+            v.text(&at, "logo_alt", &job.logo_alt);
+            v.text(&at, "title", &job.title);
+            v.text(&at, "company", &job.company);
+            v.text(&at, "location", &job.location);
+            v.html(&at, "description_html", &job.description_html);
+        }
+
+        for (i, school) in self.schools.iter().enumerate() {
+            let at = format!("education.toml school #{}", i + 1);
+            v.text(&at, "period", &school.period);
+            v.text(&at, "title", &school.title);
+            v.optional_text(&at, "faculty", school.faculty.as_deref());
+            v.text(&at, "school", &school.school);
+            match (&school.thesis_url, &school.thesis_label) {
+                (Some(url), Some(label)) => {
+                    v.link(&at, "thesis_url", url);
+                    v.text(&at, "thesis_label", label);
+                }
+                (None, None) => {}
+                _ => v.problem(&at, "thesis_url and thesis_label must be set together"),
+            }
+        }
+
+        let mut names: HashMap<&str, usize> = HashMap::new();
+        let mut ids: HashMap<String, usize> = HashMap::new();
+        for (i, skill) in self.skills.iter().enumerate() {
+            let at = format!("skills.toml skill #{}", i + 1);
+            v.text(&at, "name", &skill.name);
+            v.html(&at, "description_html", &skill.description_html);
+            if skill.gif_is_external() {
+                v.https_url(&at, "gif", &skill.gif);
+            } else {
+                v.asset(&at, "gif", &skill.gif);
+            }
+            if let Some(first) = names.insert(&skill.name, i + 1) {
+                v.problem(
+                    &at,
+                    &format!(
+                        "duplicate skill name {:?} (also skill #{first})",
+                        skill.name
+                    ),
+                );
+            }
+            let id = skill.id();
+            if id.is_empty() {
+                v.problem(&at, &format!("skill name {:?} has an empty id", skill.name));
+            } else if let Some(first) = ids.insert(id.clone(), i + 1) {
+                v.problem(
+                    &at,
+                    &format!("duplicate skill id {id:?} (also skill #{first})"),
+                );
+            }
+        }
+        for (field, list) in [
+            ("other", &self.other_skills),
+            ("less_used", &self.less_used_skills),
+        ] {
+            for (i, tag) in list.iter().enumerate() {
+                v.text("skills.toml", &format!("{field}[{i}]"), tag);
+            }
+        }
+
+        for (i, project) in self.projects.iter().enumerate() {
+            let at = format!("projects.toml project #{}", i + 1);
+            v.text(&at, "period", &project.period);
+            v.asset(&at, "logo", &project.logo);
+            v.text(&at, "logo_alt", &project.logo_alt);
+            v.text(&at, "title", &project.title);
+            v.text(&at, "location", &project.location);
+            v.html(&at, "description_html", &project.description_html);
+        }
+
+        for (i, talk) in self.talks.iter().enumerate() {
+            let at = format!("talks.toml talk #{}", i + 1);
+            v.text(&at, "title", &talk.title);
+            v.text(&at, "date", &talk.date);
+            v.text(&at, "venue", &talk.venue);
+            v.html(&at, "description_html", &talk.description_html);
+            match (&talk.youtube_id, &talk.image) {
+                (Some(id), None) => {
+                    if !is_youtube_id(id) {
+                        v.problem(
+                            &at,
+                            &format!("youtube_id {id:?} is not 11 characters of [A-Za-z0-9_-]"),
+                        );
+                    }
+                    if talk.image_alt.is_some() {
+                        v.problem(&at, "image_alt is set without image");
+                    }
+                }
+                (None, Some(image)) => {
+                    v.asset(&at, "image", image);
+                    match &talk.image_alt {
+                        Some(alt) => {
+                            v.text(&at, "image_alt", alt);
+                        }
+                        None => v.problem(&at, "image needs image_alt"),
+                    }
+                }
+                (Some(_), Some(_)) => v.problem(&at, "set either youtube_id or image, not both"),
+                (None, None) => v.problem(&at, "set youtube_id or image"),
+            }
+            for (j, link) in talk.links.iter().enumerate() {
+                let at = format!("{at} link #{}", j + 1);
+                v.https_url(&at, "url", &link.url);
+                v.text(&at, "icon", &link.icon);
+                if !link.icon.starts_with("fa-") {
+                    v.problem(
+                        &at,
+                        &format!("icon {:?} is not a Font Awesome class (fa-…)", link.icon),
+                    );
+                }
+                v.text(&at, "label", &link.label);
+                v.optional_text(&at, "extra_class", link.extra_class.as_deref());
+            }
+        }
+
+        v.finish()
+    }
+}
+
+/// Parses one TOML file into `T`, mapping errors to [`ContentError::Parse`] with a line number.
+fn parse<T: serde::de::DeserializeOwned>(file: &'static str, src: &str) -> Result<T, ContentError> {
+    toml::from_str(src).map_err(|err| ContentError::Parse {
+        file,
+        line: err.span().map_or(0, |span| {
+            src[..span.start.min(src.len())].matches('\n').count() + 1
+        }),
+        message: err.message().to_owned(),
+    })
+}
+
+/// Collects validation problems.
+#[derive(Default)]
+struct Validator {
+    problems: Vec<String>,
+}
+
+impl Validator {
+    fn problem(&mut self, at: &str, message: &str) {
+        self.problems.push(format!("{at}: {message}"));
+    }
+
+    fn finish(self) -> Result<(), ContentError> {
+        if self.problems.is_empty() {
+            Ok(())
+        } else {
+            Err(ContentError::Invalid {
+                problems: self.problems,
+            })
+        }
+    }
+
+    /// A required string: non-empty, no leading/trailing whitespace. Returns whether it passed.
+    fn text(&mut self, at: &str, field: &str, value: &str) -> bool {
+        if value.trim().is_empty() {
+            self.problem(at, &format!("{field} is empty"));
+            false
+        } else if value.trim() != value {
+            self.problem(at, &format!("{field} has leading or trailing whitespace"));
+            false
+        } else {
+            true
+        }
+    }
+
+    fn optional_text(&mut self, at: &str, field: &str, value: Option<&str>) {
+        if let Some(value) = value {
+            self.text(at, field, value);
+        }
+    }
+
+    /// A path relative to `assets/` that must be embedded.
+    fn asset(&mut self, at: &str, field: &str, path: &str) {
+        if self.text(at, field, path) && !asset_exists(path) {
+            self.problem(at, &format!("{field}: asset {path:?} not found in assets/"));
+        }
+    }
+
+    /// An external URL: `https://` followed by a host, no whitespace or quotes.
+    fn https_url(&mut self, at: &str, field: &str, url: &str) {
+        if self.text(at, field, url) && !is_https_url(url) {
+            self.problem(at, &format!("{field}: {url:?} is not an https:// URL"));
+        }
+    }
+
+    /// A link target: a local `/files/<name>` that must be embedded, or an `https://` URL.
+    fn link(&mut self, at: &str, field: &str, url: &str) {
+        if !self.text(at, field, url) {
+            return;
+        }
+        if let Some(local) = url.strip_prefix('/') {
+            if !local.starts_with("files/") || !asset_exists(local) {
+                self.problem(
+                    at,
+                    &format!("{field}: {url:?} is not an embedded /files/… asset"),
+                );
+            }
+        } else if !is_https_url(url) {
+            self.problem(at, &format!("{field}: {url:?} is not an https:// URL"));
+        }
+    }
+
+    /// An HTML fragment: [`Validator::text`] plus safe attributes (see [`Content::validate`]).
+    fn html(&mut self, at: &str, field: &str, html: &str) {
+        if !self.text(at, field, html) {
+            return;
+        }
+        let lower = html.to_ascii_lowercase();
+        if lower.contains("<script") {
+            self.problem(at, &format!("{field} contains <script>"));
+        }
+        if lower.contains("style=") {
+            self.problem(at, &format!("{field} contains a style attribute"));
+        }
+        if has_event_handler_attribute(&lower) {
+            self.problem(
+                at,
+                &format!("{field} contains an on*= event handler attribute"),
+            );
+        }
+        for attr in ["href=\"", "src=\""] {
+            for (pos, _) in lower.match_indices(attr) {
+                let start = pos + attr.len();
+                let value = html[start..].split('"').next().unwrap_or_default();
+                let local = value.starts_with('/') && !value.starts_with("//");
+                if !local && !is_https_url(value) {
+                    self.problem(
+                        at,
+                        &format!("{field}: link {value:?} is neither https:// nor a local /path"),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Whether `path` (relative to `assets/`) is embedded.
+fn asset_exists(path: &str) -> bool {
+    assets::is_safe_path(path) && assets::version_of(path).is_some()
+}
+
+/// Whether a reference is an absolute URL (any scheme, or protocol-relative) rather than an asset path.
+fn is_absolute_url(value: &str) -> bool {
+    value.contains("://")
+        || value.starts_with("//")
+        || value.to_ascii_lowercase().starts_with("http:")
+}
+
+/// `https://` + a non-empty host, no whitespace, quotes or angle brackets anywhere.
+fn is_https_url(url: &str) -> bool {
+    url.strip_prefix("https://").is_some_and(|rest| {
+        !rest.is_empty()
+            && !rest.starts_with('/')
+            && !rest.contains(|c: char| {
+                c.is_whitespace() || c.is_control() || matches!(c, '"' | '\'' | '<' | '>')
+            })
+    })
+}
+
+/// `^[A-Za-z0-9_-]{11}$`
+fn is_youtube_id(id: &str) -> bool {
+    id.len() == 11
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// Whether lowercase HTML contains an attribute like ` onclick=` (whitespace, `on`, letters, `=`).
+fn has_event_handler_attribute(lower: &str) -> bool {
+    lower.match_indices("on").any(|(pos, _)| {
+        let preceded_by_space = lower[..pos]
+            .chars()
+            .next_back()
+            .is_some_and(char::is_whitespace);
+        let rest = &lower[pos + 2..];
+        let name_len = rest.bytes().take_while(u8::is_ascii_lowercase).count();
+        preceded_by_space && name_len > 0 && rest[name_len..].trim_start().starts_with('=')
+    })
+}
+
+/// URL-safe id of a name, like Nette's `Strings::webalize`: lowercase ASCII letters and digits are kept, every
+/// run of other characters becomes one `-`, and leading/trailing `-` are trimmed. "CI/CD" → `ci-cd`.
+///
+/// Nette first transliterates non-ASCII letters (`é` → `e`); the skill names are plain ASCII, so that step is
+/// left out and non-ASCII characters act as separators.
+#[must_use]
+pub fn webalize(name: &str) -> String {
+    let mut out = String::with_capacity(name.len());
+    let mut pending_dash = false;
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            if pending_dash && !out.is_empty() {
+                out.push('-');
+            }
+            pending_dash = false;
+            let _ = out.write_char(c.to_ascii_lowercase());
+        } else {
+            pending_dash = true;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::*;
+
+    /// Panel ids of the 21 skills as rendered by Nette's `|webalize` on production
+    /// (`docs/rewrite/reference/resume.html`), in display order.
+    const PRODUCTION_SKILL_IDS: [&str; 21] = [
+        "software-development",
+        "golang",
+        "javascript-typescript",
+        "php",
+        "iaac-and-configuration",
+        "docker",
+        "container-orchestration",
+        "ai-and-llms",
+        "relational-databases",
+        "code-versioning",
+        "ci-cd",
+        "code-testing",
+        "linux",
+        "aws",
+        "gke",
+        "digital-ocean",
+        "monitoring",
+        "rpc",
+        "queuing",
+        "project-methodologies",
+        "project-tools",
+    ];
+
+    fn invalid_problems(result: Result<Content, ContentError>) -> Vec<String> {
+        match result {
+            Err(ContentError::Invalid { problems }) => problems,
+            other => panic!("expected ContentError::Invalid, got {other:?}"),
+        }
+    }
+
+    /// Loads the embedded content with one file replaced by `edit(original)`.
+    fn load_with(file: &str, edit: impl Fn(&str) -> String) -> Result<Content, ContentError> {
+        let mut sources = Sources::EMBEDDED;
+        let slot = match file {
+            "experience" => &mut sources.experience,
+            "education" => &mut sources.education,
+            "skills" => &mut sources.skills,
+            "projects" => &mut sources.projects,
+            "talks" => &mut sources.talks,
+            other => panic!("unknown file {other}"),
+        };
+        let edited = edit(slot);
+        assert_ne!(edited, *slot, "the edit changed nothing");
+        *slot = &edited;
+        Content::from_strs(&sources)
+    }
+
+    fn replace_once(haystack: &str, from: &str, to: &str) -> String {
+        assert!(haystack.contains(from), "{from:?} not found");
+        haystack.replacen(from, to, 1)
+    }
+
+    #[test]
+    fn webalize_examples() {
+        assert_eq!(webalize("CI/CD"), "ci-cd");
+        assert_eq!(webalize("AI and LLMs"), "ai-and-llms");
+        assert_eq!(webalize("Javascript/Typescript"), "javascript-typescript");
+        assert_eq!(webalize("IaaC and Configuration"), "iaac-and-configuration");
+        assert_eq!(webalize("GoLang"), "golang");
+        assert_eq!(webalize("  --Hello,  World!-- "), "hello-world");
+        assert_eq!(webalize("C/C++"), "c-c");
+        assert_eq!(webalize("v1.2"), "v1-2");
+        assert_eq!(webalize("///"), "");
+        assert_eq!(webalize(""), "");
+    }
+
+    #[test]
+    fn webalize_matches_nette_for_every_skill() {
+        let content = Content::load().unwrap();
+        let ids: Vec<String> = content.skills.iter().map(Skill::id).collect();
+        assert_eq!(ids, PRODUCTION_SKILL_IDS);
+    }
+
+    #[test]
+    fn embedded_content_loads_with_expected_counts() {
+        let content = Content::load().unwrap();
+        assert_eq!(content.jobs.len(), 8);
+        assert_eq!(content.schools.len(), 3);
+        assert_eq!(content.skills.len(), 21);
+        assert_eq!(content.other_skills.len(), 13);
+        assert_eq!(content.less_used_skills.len(), 10);
+        assert_eq!(content.projects.len(), 1);
+        assert_eq!(content.talks.len(), 6);
+    }
+
+    #[test]
+    fn embedded_content_first_entries() {
+        let content = Content::load().unwrap();
+        let job = &content.jobs[0];
+        assert_eq!(job.title, "Staff DevOps Engineer");
+        assert_eq!(job.company, "Bloomreach");
+        assert_eq!(job.logo, "images/bloomreach-logo.png");
+
+        let talk = &content.talks[0];
+        assert_eq!(talk.title, "APPLICATION AVAILABILITY");
+        assert_eq!(talk.media(), Some(TalkMedia::YouTube { id: "LV66HJRUnHY" }));
+        assert!(talk.ai_generated);
+
+        assert_eq!(
+            content.talks[4].media(),
+            Some(TalkMedia::Image {
+                src: "images/speeches/pcntl_pecka.jpg",
+                alt: "Me speaking"
+            })
+        );
+        assert_eq!(
+            content.schools[0].thesis_url.as_deref(),
+            Some("/files/dp.pdf")
+        );
+        assert_eq!(content.schools[2].faculty, None);
+        assert!(content.skills[0].gif_is_external());
+        assert!(!content.skills[1].gif_is_external());
+        assert_eq!(content.skills[1].gif, "img/go.gif");
+    }
+
+    #[test]
+    fn rejects_missing_logo_asset() {
+        let problems = invalid_problems(load_with("experience", |s| {
+            replace_once(s, "images/bloomreach-logo.png", "images/nope-logo.png")
+        }));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("experience.toml job #1"),
+            "{problems:?}"
+        );
+        assert!(problems[0].contains("images/nope-logo.png"), "{problems:?}");
+    }
+
+    #[test]
+    fn rejects_missing_local_assets_elsewhere() {
+        let problems = invalid_problems(load_with("skills", |s| {
+            replace_once(s, "img/go.gif", "img/nope.gif")
+        }));
+        assert!(problems[0].contains("skill #2"), "{problems:?}");
+        let problems = invalid_problems(load_with("talks", |s| {
+            replace_once(
+                s,
+                "images/speeches/pcntl_pecka.jpg",
+                "images/speeches/nope.jpg",
+            )
+        }));
+        assert!(problems[0].contains("talk #5"), "{problems:?}");
+        let problems = invalid_problems(load_with("education", |s| {
+            replace_once(s, "/files/dp.pdf", "/files/nope.pdf")
+        }));
+        assert!(problems[0].contains("school #1"), "{problems:?}");
+        let problems = invalid_problems(load_with("projects", |s| {
+            replace_once(s, "images/socialwifi-logo.png", "../Cargo.toml")
+        }));
+        assert!(problems[0].contains("project #1"), "{problems:?}");
+    }
+
+    #[test]
+    fn rejects_http_urls() {
+        let problems = invalid_problems(load_with("talks", |s| {
+            replace_once(
+                s,
+                "url = \"https://gitlab.com/",
+                "url = \"http://gitlab.com/",
+            )
+        }));
+        assert!(problems[0].contains("talk #5 link #1"), "{problems:?}");
+        assert!(problems[0].contains("not an https:// URL"), "{problems:?}");
+
+        let problems = invalid_problems(load_with("skills", |s| {
+            replace_once(
+                s,
+                "\"https://imageshack.com/a/img908",
+                "\"http://imageshack.com/a/img908",
+            )
+        }));
+        assert!(problems[0].contains("skill #1"), "{problems:?}");
+
+        let problems = invalid_problems(load_with("experience", |s| {
+            replace_once(
+                s,
+                "href=\"https://www.bloomreach.com\"",
+                "href=\"http://www.bloomreach.com\"",
+            )
+        }));
+        assert!(problems[0].contains("job #1"), "{problems:?}");
+
+        let problems = invalid_problems(load_with("talks", |s| {
+            replace_once(
+                s,
+                "href=\"https://pehapkari.cz/\"",
+                "href=\"javascript:alert(1)\"",
+            )
+        }));
+        assert!(problems[0].contains("talk #6"), "{problems:?}");
+    }
+
+    #[test]
+    fn rejects_bad_youtube_id() {
+        for bad in [
+            "LV66HJRUnH",
+            "LV66HJRUnHYY",
+            "LV66HJRUn/Y",
+            "LV66HJRUnH\u{e9}",
+        ] {
+            let problems = invalid_problems(load_with("talks", |s| {
+                replace_once(s, "\"LV66HJRUnHY\"", &format!("{bad:?}"))
+            }));
+            assert_eq!(problems.len(), 1, "{bad}: {problems:?}");
+            assert!(problems[0].contains("talk #1: youtube_id"), "{problems:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_talk_with_both_or_no_media() {
+        let problems = invalid_problems(load_with("talks", |s| {
+            replace_once(
+                s,
+                "youtube_id = \"LV66HJRUnHY\"\n",
+                "youtube_id = \"LV66HJRUnHY\"\nimage = \"images/gpt.webp\"\nimage_alt = \"x\"\n",
+            )
+        }));
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.contains("talk #1: set either youtube_id or image, not both")),
+            "{problems:?}"
+        );
+
+        let problems = invalid_problems(load_with("talks", |s| {
+            replace_once(s, "youtube_id = \"LV66HJRUnHY\"\n", "")
+        }));
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.contains("talk #1: set youtube_id or image")),
+            "{problems:?}"
+        );
+
+        let problems = invalid_problems(load_with("talks", |s| {
+            replace_once(s, "image_alt = \"Me speaking\"\n", "")
+        }));
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.contains("talk #5: image needs image_alt")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_skill_names_and_ids() {
+        let problems = invalid_problems(load_with("skills", |s| {
+            replace_once(s, "name = \"GoLang\"", "name = \"Software development\"")
+        }));
+        assert!(
+            problems.iter().any(|p| p.contains("duplicate skill name")),
+            "{problems:?}"
+        );
+
+        let problems = invalid_problems(load_with("skills", |s| {
+            replace_once(s, "name = \"GoLang\"", "name = \"Software Development!\"")
+        }));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("duplicate skill id \"software-development\" (also skill #1)"),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_empty_and_untrimmed_strings() {
+        let problems = invalid_problems(load_with("experience", |s| {
+            replace_once(s, "company = \"Bloomreach\"", "company = \"\"")
+        }));
+        assert!(
+            problems[0].contains("job #1: company is empty"),
+            "{problems:?}"
+        );
+        let problems = invalid_problems(load_with("talks", |s| {
+            replace_once(s, "label = \"Slides\"", "label = \" Slides\"")
+        }));
+        assert!(
+            problems[0].contains("label has leading or trailing whitespace"),
+            "{problems:?}"
+        );
+        let problems = invalid_problems(load_with("skills", |s| {
+            replace_once(s, "\"Python\"", "\"  \"")
+        }));
+        assert!(
+            problems[0].contains("skills.toml: other[0] is empty"),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_unsafe_html() {
+        for (from, to) in [
+            ("850&nbsp;brands", "<script>alert(1)</script>"),
+            (
+                "<a target=\"_blank\" href=\"https://www.bloomreach.com\">",
+                "<a style=\"color:red\" href=\"https://www.bloomreach.com\">",
+            ),
+            (
+                "<a target=\"_blank\" href=\"https://www.bloomreach.com\">",
+                "<a onclick=\"x()\" href=\"https://www.bloomreach.com\">",
+            ),
+        ] {
+            let problems = invalid_problems(load_with("experience", |s| replace_once(s, from, to)));
+            assert!(
+                problems[0].contains("job #1: description_html"),
+                "{problems:?}"
+            );
+        }
+        // Plain words starting with "on" are fine.
+        assert!(!has_event_handler_attribute("logic on top of those data"));
+        assert!(!has_event_handler_attribute(
+            "<a href=\"https://x\">online</a>"
+        ));
+        assert!(has_event_handler_attribute("<img src=x onerror =\"y\">"));
+    }
+
+    #[test]
+    fn rejects_half_set_thesis() {
+        let problems = invalid_problems(load_with("education", |s| {
+            replace_once(s, "thesis_label = \"Download Thesis (czech)\"\n", "")
+        }));
+        assert!(
+            problems[0].contains("school #1: thesis_url and thesis_label must be set together"),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn collects_all_problems() {
+        let problems = invalid_problems(load_with("experience", |s| {
+            replace_once(
+                &replace_once(s, "images/bloomreach-logo.png", "images/nope.png"),
+                "images/sky.png",
+                "images/nope2.png",
+            )
+        }));
+        assert_eq!(problems.len(), 2, "{problems:?}");
+    }
+
+    #[test]
+    fn parse_errors_name_the_file_and_line() {
+        let err = load_with("talks", |s| {
+            replace_once(
+                s,
+                "venue = \"Online stream\"",
+                "venue = \"Online stream\"\ncolour = \"red\"",
+            )
+        })
+        .unwrap_err();
+        let ContentError::Parse {
+            file,
+            line,
+            message,
+        } = &err
+        else {
+            panic!("expected a parse error, got {err:?}");
+        };
+        assert_eq!(*file, "talks.toml");
+        assert!(message.contains("colour"), "{message}");
+        let expected_line = Sources::EMBEDDED
+            .talks
+            .lines()
+            .position(|l| l == "venue = \"Online stream\"")
+            .unwrap()
+            + 2;
+        assert_eq!(*line, expected_line);
+        assert!(
+            err.to_string().starts_with("content/talks.toml: line "),
+            "{err}"
+        );
+
+        let err = load_with("skills", |s| {
+            replace_once(s, "less_used = [", "less_used_typo = [")
+        })
+        .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                ContentError::Parse {
+                    file: "skills.toml",
+                    ..
+                }
+            ),
+            "{err:?}"
+        );
+    }
+
+    #[test]
+    fn url_helpers() {
+        assert!(is_https_url("https://example.com/a?b=c%20d"));
+        assert!(!is_https_url("https://"));
+        assert!(!is_https_url("https:///path"));
+        assert!(!is_https_url("http://example.com"));
+        assert!(!is_https_url("https://exa mple.com"));
+        assert!(!is_https_url("https://example.com/\"onload"));
+        assert!(is_absolute_url("https://x"));
+        assert!(is_absolute_url("http://x"));
+        assert!(is_absolute_url("//x"));
+        assert!(is_absolute_url("ftp://x"));
+        assert!(!is_absolute_url("img/go.gif"));
+        assert!(is_youtube_id("-Fy9sApe088"));
+        assert!(!is_youtube_id("-Fy9sApe08"));
+    }
+}

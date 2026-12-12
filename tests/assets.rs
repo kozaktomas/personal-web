@@ -12,6 +12,7 @@ use axum::http::{Method, Request, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use kozak_in::assets::{asset_url, version_of};
 use kozak_in::config::Config;
+use kozak_in::content::Content;
 use kozak_in::{AppState, build_app};
 use tower::ServiceExt;
 
@@ -29,7 +30,10 @@ fn app() -> Router {
             "https://discord.invalid/api/webhooks/1/test-token".to_owned(),
         ),
     ]);
-    build_app(AppState::new(Config::from_map(&vars).unwrap()))
+    build_app(AppState::new(
+        Config::from_map(&vars).unwrap(),
+        Content::load().unwrap(),
+    ))
 }
 
 async fn send(request: Request<Body>) -> (Response<Body>, Bytes) {

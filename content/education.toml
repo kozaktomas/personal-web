@@ -1,0 +1,24 @@
+# Academic Background, newest first, on /resume (design §2 content/).
+# Extracted verbatim from the PHP templates (production HTML after Latte |strip). *_html fields are
+# inserted unescaped: keep them valid HTML, external links https:// only. Paths are relative to assets/.
+
+[[school]]
+period = "2010 - 2016"
+title = "Master degree - System Engineering and Informatics"
+faculty = "Faculty of Business and Economics"
+school = "Mendel University in Brno"
+thesis_url = "/files/dp.pdf"
+thesis_label = "Download Thesis (czech)"
+
+[[school]]
+period = "2010 - 2016"
+title = "Bachelor degree - System Engineering and Informatics"
+faculty = "Faculty of Business and Economics"
+school = "Mendel University in Brno"
+thesis_url = "/files/bp.pdf"
+thesis_label = "Download Thesis (czech)"
+
+[[school]]
+period = "2006 - 2010"
+title = "High school - Electronics computer systems"
+school = "André Citroën seconday school in Boskovice"

@@ -12,6 +12,7 @@ use axum::http::{Method, Request, Response, StatusCode, header};
 use axum::routing::{get, post};
 use http_body_util::BodyExt;
 use kozak_in::config::Config;
+use kozak_in::content::Content;
 use kozak_in::routes;
 use kozak_in::{AppState, apply_layers, build_app};
 use tower::ServiceExt;
@@ -50,7 +51,7 @@ fn test_state() -> AppState {
             "https://discord.invalid/api/webhooks/1/test-token".to_owned(),
         ),
     ]);
-    AppState::new(Config::from_map(&vars).unwrap())
+    AppState::new(Config::from_map(&vars).unwrap(), Content::load().unwrap())
 }
 
 /// Test-only handler that panics (the return type gives the closure-free handler a concrete output).
