@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // Visual regression against baselines captured from the PHP production site
-// (design.md §11.5). Baselines: `make visual-baseline`; compare: `make visual`.
+// (design.md §11.5). Baselines: `make visual-baseline`; compare: `make visual`. Tagged @visual: `make e2e` skips
+// these with --grep-invert @visual until the visual task enables them.
 
 const PAGES = [
   { path: '/', name: 'home' },
@@ -41,7 +42,7 @@ function dynamicRegions(page: Page): Locator[] {
 }
 
 for (const { path, name } of PAGES) {
-  test(`${name} looks like the baseline`, async ({ page }) => {
+  test(`${name} looks like the baseline`, { tag: '@visual' }, async ({ page }) => {
     await page.goto(path, { waitUntil: 'networkidle' });
     await page.evaluate(async () => {
       await document.fonts.ready;

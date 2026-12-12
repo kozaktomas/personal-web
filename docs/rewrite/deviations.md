@@ -261,3 +261,21 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
     string (`/webhook?wait=true` is recorded too), caps bodies at 1 MiB and keeps at most 1000 messages.
 - **Why:** without `RUSTUP_TOOLCHAIN` the copied `rust-toolchain.toml` (channel `1.92` + rustfmt/clippy) makes
   rustup download another toolchain inside the build; the rest are details §12 and the task leave open.
+
+## 2026-12-12 — §8.3/§11.4 e2e suite details (task Rewrite 17)
+
+- **What:**
+  - `docker-compose.e2e.yml` sets `TRUSTED_CLIENT_IP_HEADER=X-E2E-Client-IP`, and the shared fixture
+    (`e2e/tests/fixtures.ts`) sends a unique IP in it for every test (page and `request` alike). One run makes about
+    18 contact API calls from the same host, far above the per-IP limit of 5 / 15 min; the limit itself is still
+    covered end to end by `http.spec.ts` (five requests from one fixed IP, the sixth gets `429` + `Retry-After`).
+  - The fixture also fails a test on any non-API response ≥ 400 from the app origin (not only on transport
+    failures), and on requests to hosts outside the CSP allowlist; the allowed third-party hosts (YouTube player,
+    hotlinked GIFs) are answered locally with a 1×1 GIF (images) or an empty `204`. Chromium logs the contact
+    API's deliberate `422` as a console error, so `contact.spec.ts` whitelists exactly that message.
+  - `http.spec.ts` runs in the desktop project only (responses do not depend on the viewport, and running it twice
+    would double the API calls). The Cypress port runs in both projects; on mobile the helper opens the MENU first.
+  - Nav links are located by text content, not by accessible name: the icon font's CSS glyph is part of the
+    computed name, and `getByRole` ignores links hidden in the closed mobile menu.
+- **Why:** keep the suite deterministic (no internet, no rate-limit carry-over between tests) without weakening the
+  production defaults.

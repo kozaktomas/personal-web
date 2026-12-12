@@ -60,10 +60,14 @@ e2e-up:
 e2e-down:
 	docker compose -f docker-compose.e2e.yml down
 
-# Playwright in the pinned Docker image (e2e/run.sh); not part of `check` because it is slow.
-# BASE_URL defaults to http://localhost:8080.
+## e2e: functional Playwright suite against the e2e stack (pinned Docker image, e2e/run.sh); not part of `check`
+## because it is slow. Starts the stack, runs everything except @visual, always tears the stack down and keeps the
+## exit code of the test run.
 e2e:
-	./e2e/run.sh
+	@status=0; \
+	$(MAKE) --no-print-directory e2e-up && BASE_URL=http://localhost:8080 ./e2e/run.sh --grep-invert @visual \
+		|| status=$$?; \
+	$(MAKE) --no-print-directory e2e-down; exit $$status
 
 visual:
 	./e2e/run.sh tests/visual.spec.ts

@@ -37,6 +37,10 @@ services:
       CAPTCHA_SECRET: e2e-fake-captcha-secret-0123456789abcdef
       DISCORD_WEBHOOK_URL: http://mock-discord:3000/webhook
       ALLOW_INSECURE_WEBHOOK: "true"
+      # Each Playwright test sends its own client IP in this header (e2e/tests/fixtures.ts), so the contact API's
+      # per-IP limit of 5 requests / 15 min (design §8.3) does not leak between tests. Never set in production
+      # without a proxy that overwrites it.
+      TRUSTED_CLIENT_IP_HEADER: X-E2E-Client-IP
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
