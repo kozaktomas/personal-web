@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::clock::{Clock, SystemClock};
 use crate::config::Config;
 use crate::content::Content;
+use crate::domain::token::CaptchaSigner;
 
 /// State shared by all requests. Cheap to clone (everything is behind `Arc`).
 #[derive(Clone)]
@@ -16,22 +17,35 @@ pub struct AppState {
     pub content: Arc<Content>,
     /// Source of the current time (age, footer year; tests inject a fixed clock).
     pub clock: Arc<dyn Clock>,
+    /// Issues and verifies captcha tokens (keyed with `CAPTCHA_SECRET`, with its replay cache, on `clock`).
+    pub captcha: Arc<CaptchaSigner>,
 }
 
 impl AppState {
     /// Creates the state from a validated configuration and validated content, with the system clock.
     #[must_use]
     pub fn new(config: Config, content: Content) -> Self {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let captcha = Arc::new(CaptchaSigner::new(
+            config.captcha_secret.expose(),
+            Arc::clone(&clock),
+        ));
         Self {
             config: Arc::new(config),
             content: Arc::new(content),
-            clock: Arc::new(SystemClock),
+            clock,
+            captcha,
         }
     }
 
-    /// Replaces the clock (tests use [`crate::clock::FixedClock`]).
+    /// Replaces the clock (tests use [`crate::clock::FixedClock`]). The captcha signer is rebuilt on the new clock
+    /// (with an empty replay cache), so token expiry follows the same time as everything else.
     #[must_use]
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.captcha = Arc::new(CaptchaSigner::new(
+            self.config.captcha_secret.expose(),
+            Arc::clone(&clock),
+        ));
         self.clock = clock;
         self
     }
@@ -43,6 +57,7 @@ impl fmt::Debug for AppState {
             .field("config", &self.config)
             .field("content", &self.content)
             .field("clock", &format_args!("{}", self.clock.now()))
+            .field("captcha", &self.captcha)
             .finish()
     }
 }

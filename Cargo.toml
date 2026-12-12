@@ -18,11 +18,14 @@ path = "src/main.rs"
 [dependencies]
 askama = "0.16.1"
 axum = "0.8"
+base64 = "0.23.1"
+hmac = "0.13.0"
 jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
 mime_guess = "2"
 rand = "0.10.5"
 rust-embed = { version = "8", features = ["include-exclude"] }
 serde = { version = "1", features = ["derive"] }
+sha2 = "0.11.3"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "io-util"] }
 toml = "1.2.3"

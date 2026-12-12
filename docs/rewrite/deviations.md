@@ -78,3 +78,12 @@ Every intentional difference from `docs/rewrite/design.md`: date, section, what,
   under `/api/`; `/apiary` and similar paths get the HTML page.
 - **Why:** `/api` is the API namespace root, an HTML page there would be inconsistent; the prefix is matched per
   path segment so unrelated paths are not affected.
+
+## 2026-12-12 — §8.4 replay cache entry only after the MAC and time checks (task Rewrite 09)
+
+- **What:** a nonce enters the replay cache only when the token has a valid MAC, a table challenge and an age
+  between 3 s and 2 h. Malformed, badly signed, too fresh and expired tokens do not consume their nonce, so a
+  visitor who submits within 3 s can retry with the same token. Entries are dropped once their token expires
+  (issued at + 2 h), purged at most once per minute on insert.
+- **Why:** the task spec orders it this way so garbage tokens cannot fill the cache; "on the first verification
+  attempt (right or wrong answer)" still holds, because the answer is checked after `verify` has consumed the nonce.
