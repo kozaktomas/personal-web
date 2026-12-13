@@ -1,6 +1,6 @@
 # Mock Discord webhook for the e2e stack (docker-compose.e2e.yml); server.mjs uses the Node stdlib only.
 # node:24-alpine
-FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
 WORKDIR /app
 COPY server.mjs ./
 # 1000:1000 = the image's `node` user (numeric, so the runtime can check it is not root)
