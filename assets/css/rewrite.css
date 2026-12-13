@@ -1,0 +1,35 @@
+/* Additions of the Rust rewrite on top of the original theme CSS (loaded last). */
+
+/* Contact form honeypot: off-screen for people, still in the DOM for bots (no inline style, design §8.1). */
+.hp-field {
+    position: absolute;
+    left: -10000px;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+/* Captcha integral rendered as MathML: roughly the size MathJax CHTML used (≈ 1.175 × the 13px body text). Fonts
+   with an OpenType MATH table first, so the integral sign gets its large variant: Latin Modern / STIX Two (macOS) /
+   Cambria (Windows) / DejaVu Math TeX Gyre (Linux). The browser's `display: block math` stays (it centers the
+   formula and keeps display style, so the ∫ is drawn large). */
+.integral math[display="block"] {
+    margin: 0;
+    font-size: 1.175em;
+    font-family: "Latin Modern Math", "STIX Two Math", "Cambria Math", "DejaVu Math TeX Gyre", math;
+}
+
+/* The paragraph keeps the box MathJax gave it in production, whatever math font the visitor has: MathJax's
+   display container was 37.59px high (measured on kozak.in, 1280px and 390px) with a 1em (15.275px) margin above
+   and below that collapsed through the <p>. Without a math font (e.g. the Playwright image) the MathML is only 22px
+   high and everything below the formula moved up by 16px. So the margins move from <math> to the <p>, the <p> gets
+   MathJax's height as a minimum (a taller rendering still pushes the input down instead of overlapping it), and the
+   formula is centered vertically in that box. 2.8918em × 13px = 37.59px, 1.175em × 13px = 15.275px. */
+.integral {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 2.8918em;
+    margin: 1.175em 0;
+}

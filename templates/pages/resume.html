@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Resumé{% endblock %}
+{#- Ported from the original site's resumé template; the data comes from content/*.toml (crate::content).
+    Fields ending in _html are trusted HTML from the repository (validated at startup by Content::validate), so they
+    are rendered with |safe; every other value is escaped. Logos and local GIFs go through the asset filter. -#}
+{% block content %}
+    <div class="col-md-8">
+        <div class="inside-sec">
+            <h5 class="tittle">Resume</h5>
+            <div class="inside-sec margin-top-30">
+                <h5 class="tittle">Professional Experience</h5>
+                <div class="padding-30 exp-history">
+                {% for job in content.jobs %}
+                    <div class="exp">
+                        <div class="media-left"><span class="sun">{{ job.period }}</span></div>
+                        <div class="media-body">
+                            <div class="company-logo">
+                                <img src="{{ job.logo|asset }}" alt="{{ job.logo_alt }}">
+                            </div>
+                            <h6>{{ job.title }}</h6>
+                            <p>{{ job.company }}</p>
+                            <p>{{ job.location }}</p>
+                            <p class="margin-top-10">
+                                {{ job.description_html|safe }}
+                            </p>
+                        </div>
+                    </div>
+                {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="inside-sec margin-top-30">
+            <h5 class="tittle">Academic Background</h5>
+            <div class="padding-30 exp-history">
+            {% for school in content.schools %}
+                <div class="exp">
+                    <div class="media-left"><span class="sun">{{ school.period }}</span></div>
+                    <div class="media-body">
+                        <h6>{{ school.title }}</h6>
+                    {% if let Some(faculty) = school.faculty %}
+                        <p>{{ faculty }}</p>
+                    {% endif %}
+                        <p>{{ school.school }}</p>
+                    {% if let (Some(url), Some(label)) = (school.thesis_url.as_ref(), school.thesis_label.as_ref()) %}
+                        <p class="margin-top-10">
+                            <a target="_blank" href="{{ url }}">
+                                <span class="diploma"><i class="fa fa-graduation-cap"></i> {{ label }}</span>
+                            </a>
+                        </p>
+                    {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+            </div>
+        </div>
+
+        <div class="inside-sec margin-top-30">
+            <h5 class="tittle">Skills</h5>
+            <div class="panel-group accordion padding-20" id="accordion">
+                <div class="panel panel-default">
+                {% for skill in content.skills %}
+                    {% include "partials/skill_bar.html" %}
+                {% endfor %}
+                </div>
+                <div class="ethical">
+                    <h6>Other technologies / techniques / buzzwords</h6>
+                {% for tag in content.other_skills %}
+                    <a href="#.">{{ tag }}</a>
+                {% endfor %}
+                </div>
+
+                <div class="ethical margin-top-30">
+                    <h6>Less used</h6>
+                {% for tag in content.less_used_skills %}
+                    <a href="#.">{{ tag }}</a>
+                {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="inside-sec margin-top-30">
+            <h5 class="tittle">Projects</h5>
+            <div class="padding-30 exp-history">
+            {% for project in content.projects %}
+                <div class="exp">
+                    <div class="media-left"><span class="sun">{{ project.period }}</span></div>
+                    <div class="media-body">
+                        <div class="company-logo"><img src="{{ project.logo|asset }}" alt="{{ project.logo_alt }}">
+                        </div>
+                        <h6>{{ project.title }}</h6>
+                        <p>{{ project.location }}</p>
+                        <p class="margin-top-10">
+                            {{ project.description_html|safe }}
+                        </p>
+                    </div>
+                </div>
+            {% endfor %}
+            </div>
+        </div>
+    </div>
+{% endblock %}

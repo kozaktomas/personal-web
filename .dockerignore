@@ -1,7 +1,15 @@
-/public
-/tests
-/log
-/temp
-phpstan.neon
-.gitlab-ci.yml
-dev.env
+# Allowlist: the build context holds only what the image build reads (Dockerfile stages `frontend` and `build`).
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!askama.toml
+!build.rs
+!src/
+!templates/
+!content/
+!assets/
+!frontend/
+frontend/node_modules
+frontend/dist/*
+!frontend/dist/.gitkeep

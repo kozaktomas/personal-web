@@ -1,0 +1,15 @@
+{
+  "name": "kozak-in-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Playwright e2e and visual regression tests for kozak.in. Run through ./run.sh (pinned Docker image).",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

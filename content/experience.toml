@@ -1,0 +1,111 @@
+# Professional Experience, newest first, on /resume (design §2 content/).
+# Extracted verbatim from the production HTML of the original site. *_html fields are
+# inserted unescaped: keep them valid HTML, external links https:// only. Paths are relative to assets/.
+
+[[job]]
+period = "08/2026 - now"
+logo = "images/bloomreach-logo.png"
+logo_alt = "Bloomreach logo"
+title = "Staff DevOps Engineer"
+company = "Bloomreach"
+location = "Full remote"
+description_html = """
+<a target="_blank" href="https://www.bloomreach.com">Bloomreach</a> is a cloud platform for e-commerce \
+personalisation. It brings together product data (search, merchandising, content) and customer data \
+(CDP, marketing automation) for more than 850&nbsp;brands worldwide. I&nbsp;am part of the IMF team, \
+which runs the in-memory database powering analytics in Bloomreach Engagement&nbsp;— I&nbsp;look after \
+its reliability, scaling and day-to-day operation."""
+
+[[job]]
+period = "02/2025 - 01/2026"
+logo = "images/sky.png"
+logo_alt = "Seznam.cz logo"
+title = "Senior Platform Engineer"
+company = "Sky UK"
+location = "London, United Kingdom (Full remote)"
+description_html = """
+Sky is one of Europe’s leading media and entertainment companies, and a part of Comcast Corporation, \
+which also owns NBCUniversal (NBCU). In the Czech Republic Sky operates a service called SkyShowtime \
+which was introduced in 2023."""
+
+[[job]]
+period = "02/2022 - 03/2024"
+logo = "images/showmax-logo.png"
+logo_alt = "Seznam.cz logo"
+title = "Devops engineer"
+company = "Showmax"
+location = "Prague, Czech Republic (Full remote)"
+description_html = """
+<a href="https://www.showmax.com" target="_blank">Showmax.com</a> is an online subscription video on \
+demand service which launched in South Africa. As part of Ops team I maintain tons of \
+in-house/open-source tools and resources that keep the infrastructure up and running."""
+
+[[job]]
+period = "08/2021 - 11/2021"
+logo = "images/seznam-logo.png"
+logo_alt = "Seznam.cz logo"
+title = "Senior Devops/SRE engineer"
+company = "Seznam.cz"
+location = "Brno, Czech Republic"
+description_html = """
+At <a target="_blank" href="https://seznam.cz/">Seznam</a> I was working as DevOps/SRE engineer \
+maintaining one of the most important part of Seznam - ad publishing service called <a \
+href="https://www.sklik.cz/" target="_blank">Sklik</a>. During my short career at Seznam I was migrating \
+secrets to custom management system called <a \
+href="https://www.lupa.cz/clanky/tajemstvi-jako-sluzba-v-seznamu-se-o-ne-stara-sasanka/" \
+target="_blank">Sasanka</a> and I was setting up SLO monitoring for services using <a \
+href="https://github.com/seznam/slo-exporter" target="_blank">SLO exporter</a>."""
+
+[[job]]
+period = "11/2020 - 05/2021"
+logo = "images/shipmonk-logo.png"
+logo_alt = "Shipmonk logo"
+title = "Developer"
+company = "ShipMonk"
+location = "Prague, Czech Republic (Full remote)"
+description_html = """
+<a target="_blank" href="https://www.shipmonk.com/">ShipMonk</a> is a provider of direct-to-consumer \
+fulfillment and technology tools for e&#8209;commerce companies. Its tools are intended to provide \
+personal and attentive fulfillment and inventory management technologies for today's global economy. \
+ShipMonk’s technology integrates with shopping cart and marketplace platforms like Shopify to import \
+orders across sales channels, which are then processed at the company’s warehouse locations."""
+
+[[job]]
+period = "11/2016 - 07/2020"
+logo = "images/kiwi-logo.png"
+logo_alt = "Kiwi logo"
+title = "Senior developer / Technical lead"
+company = "Kiwi.com"
+location = "Brno, Czech Republic"
+description_html = """
+<a target="_blank" href="https://kiwi.com">Kiwi.com</a> is the travel-tech company connecting all forms \
+of transport (flights, buses, trains, taxis, ferries). In Kiwi.com I was working as a tech leader in \
+Transactional messaging team. I was responsible for a robust messaging system providing quality customer \
+service by delivering e-mails and SMS messages on schedule under low SPAM rate with focus on UX and \
+support of multiple brands and affiliates. Tracking and measuring all sending related action and after \
+actions (open/click/bounce hooks), with monitoring logic on top of those data."""
+
+[[job]]
+period = "9/2014 - 10/2016"
+logo = "images/dixons-logo.png"
+logo_alt = "Dixons logo"
+title = "PHP Developer"
+company = "Dixons Carphone plc."
+location = "Brno, Czech Republic"
+description_html = """
+Dixons Carphone plc. is a multinational electrical and telecommunications retailer and services company \
+headquartered in London. The company operates under a number of brands in the United Kingdom, Ireland \
+and mainland Europe. I was working on sites <a href="https://www.currys.co.uk" \
+target="_blank">Currys</a> and PC World as a developer. My work was delivery of new features, \
+integration of new warehouses and of course maintenance."""
+
+[[job]]
+period = "3/2013 - 7/2014"
+logo = "images/bos-logo.jpg"
+logo_alt = "Best one logo"
+title = "Developer"
+company = "Best One Service s.r.o."
+location = "Brno, Czech Republic"
+description_html = """
+Custom development usually for e-shop owners. Content management system maintenance and support for our \
+customers."""

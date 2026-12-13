@@ -1,0 +1,14 @@
+# Projects on /resume (design §2 content/).
+# Extracted verbatim from the production HTML of the original site. *_html fields are
+# inserted unescaped: keep them valid HTML, external links https:// only. Paths are relative to assets/.
+
+[[project]]
+period = "8/2014"
+logo = "images/socialwifi-logo.png"
+logo_alt = "Socialwifi logo"
+title = "Socialwifi.cz"
+location = "Brno, Czech Republic"
+description_html = """
+Wifi network upgrade. Marketing support tool which helps with public wifi in bussnies like restaurants, \
+bars, hotels, conferences, buses, taxis. Customers connect wifi through social networks and owners can \
+use these data for marketing purposes."""

@@ -1,0 +1,71 @@
+[package]
+name = "kozak-in"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+description = "Personal website kozak.in"
+repository = "https://github.com/kozaktomas/personal-web"
+publish = false
+
+[lib]
+name = "kozak_in"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kozak-in"
+path = "src/main.rs"
+
+[features]
+# `CapturingNotifier` (src/notify/capture.rs) for the integration tests; enabled for `tests/` through the
+# dev-dependency on this crate below, never in a release build.
+test-util = []
+
+[dependencies]
+askama = "0.16.1"
+axum = "0.8"
+base64 = "0.23.1"
+hmac = "0.13.0"
+# hyper + hyper-util (already in the tree under axum): own accept loop with a header read timeout, src/server.rs.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "server-graceful", "service", "http1"] }
+jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
+metrics = "0.25.1"
+metrics-exporter-prometheus = { version = "0.19.0", default-features = false }
+mime_guess = "2"
+rand = "0.10.5"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+rust-embed = { version = "8", features = ["include-exclude"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "io-util"] }
+toml = "1.2.3"
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["catch-panic", "compression-br", "compression-gzip", "limit", "timeout", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+[dev-dependencies]
+# The crate itself with `test-util`, so integration tests see the test helpers without `--features`.
+kozak-in = { path = ".", features = ["test-util"] }
+http-body-util = "0.1"
+scraper = "0.29.0"
+tokio = { version = "1", features = ["macros", "rt", "test-util", "time"] }
+tower = { version = "0.5", features = ["util"] }
+wiremock = "0.6"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+# No `panic = "abort"`: CatchPanicLayer must turn a handler panic into a 500 (design §8.2).

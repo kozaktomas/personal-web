@@ -1,0 +1,6 @@
+# Askama configuration (src/templates/mod.rs documents the template conventions).
+[general]
+dirs = ["templates"]
+# Keep the template whitespace as written: the rendered <body> is stripped afterwards exactly like production's
+# {block|strip} (src/templates/minify.rs), and the <head> stays readable.
+whitespace = "preserve"

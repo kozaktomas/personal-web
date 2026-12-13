@@ -1,0 +1,53 @@
+# E2E stack: the production image (APP_ENV=production) against a mock Discord webhook.
+# `make e2e-up` / `make e2e-down`; Playwright then talks to http://localhost:8080 and reads the delivered messages
+# from http://localhost:3000/messages. All values here are fake test values, never real secrets.
+services:
+  mock-discord:
+    build:
+      context: e2e/mock-discord
+    image: kozak-in-mock-discord:e2e
+    ports:
+      - "127.0.0.1:3000:3000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: e2e
+    image: kozak-in:e2e
+    depends_on:
+      mock-discord:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      APP_ENV: production
+      PUBLIC_BASE_URL: http://localhost:8080
+      ALLOW_INSECURE_BASE_URL: "true"
+      CAPTCHA_SECRET: e2e-fake-captcha-secret-0123456789abcdef
+      DISCORD_WEBHOOK_URL: http://mock-discord:3000/webhook
+      ALLOW_INSECURE_WEBHOOK: "true"
+      # Each Playwright test sends its own client IP in this header (e2e/tests/fixtures.ts), so the contact API's
+      # per-IP limit of 5 requests / 15 min (design §8.3) does not leak between tests. Never set in production
+      # without a proxy that overwrites it.
+      TRUSTED_CLIENT_IP_HEADER: X-E2E-Client-IP
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    user: "65532:65532"
+    healthcheck:
+      test: ["CMD", "/kozak-in", "healthcheck"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+      start_period: 5s
