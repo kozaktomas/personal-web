@@ -2,7 +2,7 @@
 name = "kozak-in"
 version = "2.0.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.100"
 description = "Personal website kozak.in"
 repository = "https://github.com/kozaktomas/personal-web"
 publish = false
@@ -42,7 +42,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "io-util"] }
 toml = "1.2.3"
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["catch-panic", "compression-br", "compression-gzip", "limit", "timeout", "trace"] }
+tower-http = { version = "0.7", features = ["catch-panic", "compression-br", "compression-gzip", "limit", "timeout", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 
