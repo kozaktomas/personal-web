@@ -12,7 +12,7 @@ RUN npm run build
 
 # --- build: static musl binary with the bundle, assets, content and templates embedded ---------------------------
 # rust:1.92-bookworm (channel of rust-toolchain.toml)
-FROM rust:1.92-bookworm@sha256:e90e846de4124376164ddfbaab4b0774c7bdeef5e738866295e5a90a34a307a2 AS build
+FROM rust:1.99-bookworm@sha256:e6f2cff35d0f309acf8433b4f05878ed77092602c5065cc81801177da0bb3a9c AS build
 # Use the image's toolchain as is: without this the copied rust-toolchain.toml ("1.92" + rustfmt/clippy) makes
 # rustup download another toolchain inside the build.
 ENV RUSTUP_TOOLCHAIN=1.92.0
