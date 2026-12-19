@@ -2,8 +2,8 @@
 # Base images are pinned by digest (tag in the comment); dependabot bumps them.
 
 # --- frontend: TypeScript bundle -> frontend/dist/app.js ---------------------------------------------------------
-# node:24-bookworm-slim
-FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS frontend
+# node:26-bookworm-slim
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS frontend
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -11,11 +11,11 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- build: static musl binary with the bundle, assets, content and templates embedded ---------------------------
-# rust:1.92-bookworm (channel of rust-toolchain.toml)
-FROM rust:1.92-bookworm@sha256:e90e846de4124376164ddfbaab4b0774c7bdeef5e738866295e5a90a34a307a2 AS build
-# Use the image's toolchain as is: without this the copied rust-toolchain.toml ("1.92" + rustfmt/clippy) makes
+# rust:1.100-bookworm (channel of rust-toolchain.toml)
+FROM rust:1.100-bookworm@sha256:06c6f058ead65e977c85a8efe6896e543d0785db44c185831733b58ec74084cd AS build
+# Use the image's toolchain as is: without this the copied rust-toolchain.toml ("1.100" + rustfmt/clippy) makes
 # rustup download another toolchain inside the build.
-ENV RUSTUP_TOOLCHAIN=1.92.0
+ENV RUSTUP_TOOLCHAIN=1.100.1
 # musl-tools: musl-gcc for the C parts (aws-lc-sys under rustls). The base image digest pins the Debian snapshot.
 # hadolint ignore=DL3008
 RUN rustup target add x86_64-unknown-linux-musl \
@@ -36,8 +36,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/x86_64-unknown-linux-musl/release/kozak-in /kozak-in
 
 # --- final: distroless static, nonroot ---------------------------------------------------------------------------
-# gcr.io/distroless/static-debian12:nonroot
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+# gcr.io/distroless/static-debian13:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="kozak-in" \
