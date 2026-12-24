@@ -12,7 +12,7 @@ Add new ones here when you hit them.
 - **Bare `make` prints help**, it does not run `check`.
 - **`tests/frontend.rs` passes silently without a bundle** (prints why). Run `make check` (builds the frontend first),
   not only `cargo test`, before claiming the frontend is covered.
-- **TypeScript is pinned to 6.0.3 in `frontend/`** because typescript-eslint 8.75 supports `<6.1.0`. `e2e/` uses
+- **TypeScript is pinned to 6.0.3 in `frontend/`** because typescript-eslint 8.76 supports `<6.1.0`. `e2e/` uses
   TypeScript 7 (no eslint there). Do not "fix" the mismatch without checking typescript-eslint.
 - **`.dockerignore` is an allowlist.** A new top-level file the build needs (like `build.rs` was) must be re-included
   there, or the image build fails while `cargo build` works locally.

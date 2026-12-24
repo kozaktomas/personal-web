@@ -9,7 +9,7 @@ use tower_http::compression::CompressionLayer;
 use tower_http::compression::predicate::{And, Predicate, SizeAbove};
 
 /// Responses smaller than this many bytes are not compressed (same as tower-http's default).
-pub const MIN_SIZE_BYTES: u16 = 32;
+pub const MIN_SIZE_BYTES: u64 = 32;
 
 /// Media types outside `text/*` that are compressed.
 const COMPRESSIBLE_MEDIA_TYPES: &[&str] = &[
